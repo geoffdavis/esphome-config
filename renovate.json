@@ -21,7 +21,9 @@
       "customType": "regex",
       "description": "ESPHome remote packages pinned as url: https://github.com/owner/repo + ref: <tag> (e.g. NSPanel Easy)",
       "managerFilePatterns": [
-        "/^[^/]+\\.ya?ml$/"
+        "/^[^/]+\\.ya?ml$/",
+        "/^common/.+\\.ya?ml$/",
+        "/^packages/.+\\.ya?ml$/"
       ],
       "matchStrings": [
         "url:\\s*https://github\\.com/(?<depName>[^/\\s]+/[^/\\s]+?)(?:\\.git)?\\s*\\n\\s*ref:\\s*(?<currentValue>v[^\\s#]+)"
