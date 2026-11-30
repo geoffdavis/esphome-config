@@ -38,6 +38,7 @@ api:
 #   options such as throttle_average.
 sensor:
   - platform: homeassistant
+    id: ha_remote_temp
     name: "Remote Temperature Sensor"
     entity_id: ${remote_temp_sensor}
     internal: false
@@ -59,7 +60,6 @@ sensor:
             level: INFO
             format: "Remote temperature received from HA: %.1f C"
             args: [ 'x' ]
-        - lambda: 'id(hp).set_remote_temperature(x);'
 
 climate:
   - platform: cn105
@@ -72,8 +72,16 @@ climate:
       temperature_step:
         target_temperature: 1
         current_temperature: 0.5
+    # Native binding: every filtered value from ha_remote_temp goes to the
+    # heat pump (replaces the on_value lambda).
+    remote_temperature_source:
+      sensor_id: ha_remote_temp
     # Timeout and communication settings
-    remote_temperature_timeout: 60min
+    # Only a new value from HA restarts this timer (the 20s keep-alive
+    # resends don't). The Shelly H&T Gen3 room sensors report on change, so
+    # a room that holds steady for 5 min falls back to the internal sensor
+    # until the next reading. 5min is the CN105 author's recommendation.
+    remote_temperature_timeout: 5min
     update_interval: 2s
     debounce_delay: 100ms
     # Various optional sensors, not all sensors are supported by all heatpumps
