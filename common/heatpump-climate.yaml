@@ -2,12 +2,6 @@
 
 # Configuration defaults the CN105 climate config and remote temperature sensors
 
-substitutions:
-  # Default for battery Shelly H&T Gen3 room sensors (Den): they change about
-  # every 2 h, longest gap 242 min over 2026-11-23..30, and report at least
-  # every 4 h. USB-powered sensors change more often; override per device.
-  remote_temp_timeout: 5h
-
 # External component: https://github.com/echavet/MitsubishiCN105ESPHome
 external_components:
   - source: github://echavet/MitsubishiCN105ESPHome@2026.11.1
@@ -83,12 +77,14 @@ climate:
     remote_temperature_source:
       sensor_id: ha_remote_temp
     # Timeout and communication settings
-    # Only a new value from HA restarts this timer (the 20s keep-alive
-    # resends don't), and HA only forwards a sensor when its value changes.
-    # So the timeout has to cover the room sensor's normal gaps between
-    # changes, not its report interval. The CN105 author's 5min would put
-    # every unit on its internal sensor most of the time.
-    remote_temperature_timeout: ${remote_temp_timeout}
+    # Only a value from HA restarts this timer (the 20s keep-alive resends
+    # don't). HA only forwards the sensor when its value changes, so HA's
+    # "Heat pumps: remote temperature heartbeat" automation
+    # (homeassistant_config packages/heatpump_remote_temp_heartbeat.yaml)
+    # resends the reading every minute through the set_remote_temperature
+    # action while the room H&T is still reporting. Without it, this 5min
+    # timeout would fire between nearly every reading.
+    remote_temperature_timeout: 5min
     update_interval: 2s
     debounce_delay: 100ms
     # Various optional sensors, not all sensors are supported by all heatpumps

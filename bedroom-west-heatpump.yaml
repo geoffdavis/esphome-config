@@ -18,9 +18,6 @@ substitutions:
   # It is a Home Assistant sensor entity, and is used to set the remote temperature
   # in the heat pump.
   remote_temp_sensor: sensor.westbedroom_htg_temperature
-  # USB-powered H&T Gen3: longest gap between changes was 114 min over
-  # 2026-11-23..30 (median 12 min), so 150min covers it with margin.
-  remote_temp_timeout: 150min
 
 packages:
   wifi: !include common/wifi.yaml
