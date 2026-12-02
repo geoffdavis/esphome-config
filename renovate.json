@@ -6,11 +6,10 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "ESPHome external components pinned as github://owner/repo@tag in live device YAML (not archive/)",
+      "description": "ESPHome external components pinned as github://owner/repo@tag in device YAML",
       "managerFilePatterns": [
         "/^[^/]+\\.ya?ml$/",
-        "/^common/.+\\.ya?ml$/",
-        "/^packages/.+\\.ya?ml$/"
+        "/^common/.+\\.ya?ml$/"
       ],
       "matchStrings": [
         "\\n\\s*-\\s*source:\\s*github://(?<depName>[^/@\\s]+/[^/@\\s]+)@(?<currentValue>[^\\s#]+)"
@@ -22,8 +21,7 @@
       "description": "ESPHome remote packages pinned as url: https://github.com/owner/repo + ref: <tag> (e.g. NSPanel Easy)",
       "managerFilePatterns": [
         "/^[^/]+\\.ya?ml$/",
-        "/^common/.+\\.ya?ml$/",
-        "/^packages/.+\\.ya?ml$/"
+        "/^common/.+\\.ya?ml$/"
       ],
       "matchStrings": [
         "url:\\s*https://github\\.com/(?<depName>[^/\\s]+/[^/\\s]+?)(?:\\.git)?\\s*\\n\\s*ref:\\s*(?<currentValue>v[^\\s#]+)"
