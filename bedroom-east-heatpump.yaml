@@ -22,3 +22,4 @@ packages:
   sensors: !include common/sensors.yaml
   heatpump-esp32-nanoc6: !include common/heatpump-esp32-nanoc6.yaml
   climate: !include common/heatpump-climate.yaml
+  bluetooth-proxy: !include common/bluetooth-proxy.yaml
