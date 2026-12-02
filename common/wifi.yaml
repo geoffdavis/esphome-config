@@ -2,6 +2,13 @@
 # Defaults for wifi, api, and OTA connectivity
 # This file is included in all ESPHome YAML files.
 
+substitutions:
+  # Put in front of the shared diagnostic entity names (WiFi Signal, IP,
+  # SSID, BSSID, Uptime, ESPHome Version). Defaults to the device name, as
+  # these entities were first named. Set it to "" in a device file to get
+  # generic names; HA adds the device's friendly_name in front anyway.
+  entity_prefix: "${name} "
+
 # Configure the WiFi connection
 wifi:
   ssid: !secret wifi_ssid
@@ -54,15 +61,15 @@ web_server:
 sensor:
   # WiFi Signal sensor.
   - platform: wifi_signal
-    name: ${name} WiFi Signal
+    name: ${entity_prefix}WiFi Signal
     update_interval: 30s
 
 text_sensor:
   # Expose WiFi information as sensors.
   - platform: wifi_info
     ip_address:
-      name: ${name} IP
+      name: ${entity_prefix}IP
     ssid:
-      name: ${name} SSID
+      name: ${entity_prefix}SSID
     bssid:
-      name: ${name} BSSID
+      name: ${entity_prefix}BSSID

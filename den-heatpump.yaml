@@ -3,6 +3,8 @@
 # MAC Addr: 54:32:04:3f:2e:e4 # (ESP32 NanoC6)
 # MacOS USB device: /dev/tty.usbmodem1224401
 substitutions:
+  # Generic entity names (WiFi Signal, Uptime, ...); HA adds the friendly_name.
+  entity_prefix: ""
   # This is the name used in the log files and for the device in Home Assistant
   name: den-heatpump
   # This is the name originally used for the device in Home Assistant, and is
