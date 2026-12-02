@@ -1,6 +1,6 @@
 ---
 # Hardware: Heltec WiFi Kit 32 V2 (HTIT-WB32), ESP32-D0WDQ6 rev 1.0, 8MB flash,
-#   OLED unused
+#   0.96" SSD1306 128x64 OLED on I2C (SDA GPIO4, SCL GPIO15, reset GPIO16)
 # MAC Addr: 24:6f:28:77:a1:74
 # Purpose: Bluetooth proxy next to the Den desk. The Linak desk controller
 #   has to pair (bond) before it takes commands, and the EchoMuse proxy on
@@ -27,6 +27,137 @@ esp32:
 
 logger:
   level: INFO
+
+# --- OLED: Den desk height, Den climate, proxy status ----------------------
+# Shows only while the Den is occupied or the desk has just moved, so the
+# OLED isn't lit all day (burn-in, and light in an empty room).
+
+font:
+  - file: fonts/DroidSans.ttf
+    id: font_small
+    size: 10
+  - file: fonts/DroidSans.ttf
+    id: font_big
+    size: 30
+    glyphs: " -.0123456789"
+
+i2c:
+  sda: GPIO4
+  scl: GPIO15
+  scan: false
+
+sensor:
+  - platform: homeassistant
+    id: desk_height
+    entity_id: sensor.d3_eb_61_6c_2b_42_height
+    internal: true
+    on_value:
+      - lambda: id(desk_moved_at) = millis();
+  - platform: homeassistant
+    id: desk_position
+    entity_id: cover.den_den_desk
+    attribute: current_position
+    internal: true
+  - platform: homeassistant
+    id: den_temperature
+    entity_id: sensor.den_htg_temperature
+    internal: true
+  - platform: homeassistant
+    id: den_humidity
+    entity_id: sensor.den_htg_humidity
+    internal: true
+  - platform: wifi_signal
+    id: oled_wifi_rssi
+    internal: true
+    update_interval: 30s
+
+text_sensor:
+  # The height arrives in whatever unit HA displays it in (ft here).
+  - platform: homeassistant
+    id: desk_height_unit
+    entity_id: sensor.d3_eb_61_6c_2b_42_height
+    attribute: unit_of_measurement
+    internal: true
+  - platform: homeassistant
+    id: den_temperature_unit
+    entity_id: sensor.den_htg_temperature
+    attribute: unit_of_measurement
+    internal: true
+
+binary_sensor:
+  - platform: homeassistant
+    id: den_occupied
+    entity_id: binary_sensor.den_presence_sensor_occupancy
+    internal: true
+
+globals:
+  - id: desk_moved_at
+    type: uint32_t
+    initial_value: "0"
+
+display:
+  - platform: ssd1306_i2c
+    model: "SSD1306 128x64"
+    address: 0x3C
+    reset_pin: GPIO16
+    contrast: 50%
+    update_interval: 1s
+    lambda: |-
+      const bool moved = id(desk_moved_at) != 0 && millis() - id(desk_moved_at) < 120000;
+      if (!(id(den_occupied).state || moved)) {
+        return;  // blank: all pixels off
+      }
+
+      // Desk height in cm, whatever unit HA sends.
+      float h = id(desk_height).state;
+      std::string u = id(desk_height_unit).state;
+      float cm = NAN;
+      if (!std::isnan(h)) {
+        if (u == "ft") cm = h * 30.48f;
+        else if (u == "in") cm = h * 2.54f;
+        else if (u == "m") cm = h * 100.0f;
+        else if (u == "mm") cm = h / 10.0f;
+        else cm = h;  // cm
+      }
+
+      it.print(0, 0, id(font_small), "DESK");
+      if (id(homeassistant_time).now().is_valid()) {
+        it.strftime(127, 0, id(font_small), TextAlign::TOP_RIGHT, "%H:%M",
+                    id(homeassistant_time).now());
+      }
+
+      if (std::isnan(cm)) {
+        it.print(64, 26, id(font_big), TextAlign::CENTER, "--");
+      } else {
+        // Inches large (the house runs imperial), cm and position small.
+        it.printf(0, 11, id(font_big), "%.1f", cm / 2.54f);
+        it.print(80, 14, id(font_small), "in");
+        it.printf(127, 14, id(font_small), TextAlign::TOP_RIGHT, "%.0f cm", cm);
+        if (!std::isnan(id(desk_position).state)) {
+          it.printf(127, 27, id(font_small), TextAlign::TOP_RIGHT, "%.0f%%",
+                    id(desk_position).state);
+        }
+      }
+
+      // Den climate.
+      it.line(0, 44, 127, 44);
+      float t = id(den_temperature).state;
+      float rh = id(den_humidity).state;
+      std::string tu = id(den_temperature_unit).state;
+      if (!std::isnan(t)) {
+        it.printf(0, 46, id(font_small), "%.0f%s", t, tu.empty() ? "" : tu.c_str());
+      }
+      if (!std::isnan(rh)) {
+        it.printf(64, 46, id(font_small), TextAlign::TOP_CENTER, "%.0f%%", rh);
+      }
+
+      // Proxy health: HA API link and WiFi signal.
+      if (!api::global_api_server->is_connected()) {
+        it.print(127, 46, id(font_small), TextAlign::TOP_RIGHT, "no HA");
+      } else if (!std::isnan(id(oled_wifi_rssi).state)) {
+        it.printf(127, 46, id(font_small), TextAlign::TOP_RIGHT, "%.0fdBm",
+                  id(oled_wifi_rssi).state);
+      }
 
 packages:
   wifi: !include common/wifi.yaml
