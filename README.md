@@ -43,14 +43,10 @@ The power plugs (TopGreener and Sonoff S31) fit in one stage: their
 packages log at INFO instead of DEBUG and the TopGreeners leave out IPv6,
 so the full firmware is about 442KB (S31: about 451KB). Keep each image
 under about 500KB to stay single-stage; check the `Flash:` line after a
-build.
-
-The den heat pump (`denheatpump-full.yaml`, about 556KB) is still too big,
-so it goes in two stages: flash the minimal firmware, then the full one.
-
-```bash
-task upload-two-stage -- denheatpump
-```
+build. An image that doesn't fit needs two stages: a `<device>-minimal.yaml`
+first, then the full one (`task upload-two-stage -- <device>`). No current
+device needs it. The ESP-01S den heat pump did, and its configs are in
+`archive/`; a NanoC6 (`den-heatpump.yaml`) replaced it in 2026-12.
 
 A device that can't be reached over the network has to be flashed over
 serial (USB, or the UART header on ESP-01 based plugs):
@@ -75,9 +71,9 @@ comes from nas-sdg's mirror via `nextion_update_base_url`
 ## OTA encryption migration
 
 OTA uploads are encrypted with the API key. Devices on firmware older than
-ESPHome 2026.9.0 can't do that, so `common/wifi.yaml`,
-`common/wifi-minimal.yaml`, and `denheatpump-recovery.yaml` still set
-`allow_plaintext_upload: true` and the OTA password for their first upload.
+ESPHome 2026.9.0 can't do that, so `common/wifi.yaml` and
+`common/wifi-minimal.yaml` still set `allow_plaintext_upload: true` and the
+OTA password for their first upload.
 Remove both once every device has been flashed with the current config; the
 plaintext fallback goes away in ESPHome 2027.3.0.
 
