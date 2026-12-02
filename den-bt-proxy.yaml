@@ -1,0 +1,35 @@
+---
+# Hardware: Heltec WiFi Kit 32 V2 (HTIT-WB32), ESP32-D0WDQ6 rev 1.0, 8MB flash,
+#   OLED unused
+# MAC Addr: 24:6f:28:77:a1:74
+# Purpose: Bluetooth proxy next to the Den desk. The Linak desk controller
+#   has to pair (bond) before it takes commands, and the EchoMuse proxy on
+#   the Den Dot can't pair, so the IKEA Idasen Desk integration couldn't
+#   connect through it. ESPHome's proxy can.
+substitutions:
+  name: den-bt-proxy
+  friendly_name: Den BT Proxy
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: heltec_wifi_kit_32_v2
+  framework:
+    # ESP-IDF uses much less memory than Arduino with Bluetooth and WiFi
+    # both running, and it's what ESPHome recommends for proxies.
+    type: esp-idf
+    sdkconfig_options:
+      # This board has a 26 MHz crystal; ESP-IDF assumes 40 MHz, which
+      # garbles the serial log and keeps WiFi from working.
+      CONFIG_XTAL_FREQ_26: y
+
+logger:
+  level: INFO
+
+packages:
+  wifi: !include common/wifi.yaml
+  ipv6: !include common/ipv6.yaml
+  sensors: !include common/sensors.yaml
+  bluetooth-proxy: !include common/bluetooth-proxy.yaml
