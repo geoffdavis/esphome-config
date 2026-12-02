@@ -3,7 +3,6 @@
 # From: AliExpress. Really touchy about shorts.
 substitutions:
   name: pruscilla-enclosure
-  old_name: pruscilla_enclosure
   friendly_name: Pruscilla Enclosure
   # Address of the onboard Dallas temperature sensor
   quinled_dallas_address: "0xE53C01A816506928"
@@ -22,4 +21,3 @@ packages:
   onboard_dallas: !include common/quinled_deca-onboard_dallas.yaml
   keypad: !include common/quinled_deca-keypad.yaml
   dualrgbww: !include common/quinled_deca-dualrgbww.yaml
-  # rename: !include common/rename.yaml

@@ -1,8 +1,7 @@
 ---
 substitutions:
-  name: tg-dishwasher
-  old_name: tg_dishwasher
-  friendly_name: "Dishwasher"
+  name: tg-lrtv
+  friendly_name: "Living Room Entertainment"
   # Plug state to set upon powerup (or after power loss)
   # See options here: https://esphome.io/components/switch/gpio.html
   restore_mode: RESTORE_DEFAULT_ON

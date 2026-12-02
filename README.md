@@ -51,7 +51,7 @@ A device that can't be reached over the network has to be flashed over
 serial (USB, or the UART header on ESP-01 based plugs):
 
 ```bash
-esphome run tg_lrtv.yaml --device /dev/tty.usbserial-XXXX
+esphome run tg-lrtv.yaml --device /dev/tty.usbserial-XXXX
 ```
 
 ## NSPanels (NSPanel Easy)
