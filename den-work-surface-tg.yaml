@@ -1,8 +1,7 @@
 ---
 substitutions:
-  name: voronica-outlet
-  old_name: pruscilla-outlet-tg
-  friendly_name: "Voronica Outlet"
+  name: den-work-surface-tg
+  friendly_name: "Den Work Surface PSU Plug"
   # Plug state to set upon powerup (or after power loss)
   # See options here: https://esphome.io/components/switch/gpio.html
   restore_mode: RESTORE_DEFAULT_ON

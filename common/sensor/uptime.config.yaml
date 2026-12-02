@@ -1,4 +1,0 @@
----
-# Uptime sensor.
-- platform: uptime
-  name: Uptime
