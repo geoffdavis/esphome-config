@@ -119,7 +119,7 @@ output:
 
 light:
   - platform: binary
-    name: "${friendly_name} Status LED"
+    name: "Status LED"
     id: status_led
     output: blue_led_output
     restore_mode: RESTORE_DEFAULT_OFF
@@ -129,7 +129,7 @@ light:
     chipset: WS2812
     pin: GPIO20
     num_leds: 1
-    name: "${friendly_name} NeoPixel"
+    name: "NeoPixel"
     id: neopixel_light
     channel_colors: GRB
     restore_mode: RESTORE_DEFAULT_OFF
@@ -137,7 +137,7 @@ light:
 # Switch to control LED status automation
 switch:
   - platform: template
-    name: "${friendly_name} LED Status Automation"
+    name: "LED Status Automation"
     id: led_status_automation
     restore_mode: RESTORE_DEFAULT_ON
     optimistic: true
@@ -149,7 +149,7 @@ switch:
 
   - platform: output
     output: neopixel_power_output
-    name: "${friendly_name} NeoPixel Power"
+    name: "NeoPixel Power"
     id: neopixel_power_switch
     restore_mode: RESTORE_DEFAULT_OFF
 
@@ -160,7 +160,7 @@ binary_sensor:
     pin:
       number: GPIO9
       mode: INPUT_PULLUP
-    name: "${friendly_name} Main Button"
+    name: "Main Button"
     id: neopixel_button
     on_multi_click:
       - timing:

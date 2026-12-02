@@ -64,7 +64,8 @@ sensor:
 climate:
   - platform: cn105
     id: hp
-    name: "${friendly_name}"
+    # None: the climate entity takes the device name (friendly_name).
+    name: None
     icon: mdi:heat-pump
     visual:
       min_temperature: 15

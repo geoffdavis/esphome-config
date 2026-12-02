@@ -18,15 +18,15 @@ binary_sensor:
     pin:
       number: GPIO13
       mode: INPUT_PULLUP
-    name: ${friendly_name} Button
+    name: Button
     on_press:
       - switch.toggle: relay
   - platform: status
-    name: ${friendly_name} Status
+    name: Status
 
 switch:
   - platform: gpio
-    name: ${friendly_name} Relay
+    name: Relay
     pin: GPIO12
     id: relay
     icon: mdi:printer-3d
@@ -50,6 +50,6 @@ status_led:
 
 light:
   - platform: monochromatic
-    name: ${friendly_name} Red LED
+    name: Red LED
     output: feit_red_led
     id: red_led_light

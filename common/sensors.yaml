@@ -10,13 +10,13 @@ time:
 text_sensor:
   # Expose ESPHome version as sensor.
   - platform: version
-    name: ${name} ESPHome Version
+    name: ESPHome Version
 
 # Sensors with general information.
 sensor:
   # Uptime sensor.
   - platform: uptime
-    name: ${name} Uptime
+    name: Uptime
 
 # Create a button to restart the unit from HomeAssistant. Rarely needed,
 # but can be handy.

@@ -1,5 +1,5 @@
 ---
 # WiFi Signal sensor.
 - platform: wifi_signal
-  name: ${name} WiFi Signal
+  name: WiFi Signal
   update_interval: 30s

@@ -26,15 +26,15 @@ binary_sensor:
       number: GPIO0
       mode: INPUT_PULLUP
       inverted: true
-    name: ${friendly_name} Button
+    name: Button
     on_press:
       then:
         - switch.toggle: relay
   - platform: status
-    name: ${friendly_name} Status
+    name: Status
     # Note that blue LED appears to be tied to relay state internally (electrically)
   - platform: template
-    name: "${friendly_name} Running"
+    name: "Running"
     lambda: |-
       if (id(wattage).state > ${idle_wattage}) {
         return true;
@@ -45,7 +45,7 @@ binary_sensor:
 switch:
   # Main plug control relay
   - platform: gpio
-    name: ${friendly_name} Relay
+    name: Relay
     pin: GPIO12
     id: relay
     restore_mode: ${restore_mode}
@@ -60,24 +60,24 @@ sensor:
     # update_interval: 5s
     current:
       id: amperage
-      name: "${name} Amperage"
+      name: "Amperage"
       accuracy_decimals: 1
       filters:
         - throttle_average: 5s
     voltage:
-      name: "${name} Voltage"
+      name: "Voltage"
       accuracy_decimals: 1
       filters:
         - throttle_average: 5s
     power:
       id: wattage
-      name: "${name} Wattage"
+      name: "Wattage"
       accuracy_decimals: 1
       filters:
         - throttle_average: 5s
 
   - platform: total_daily_energy
-    name: "${name} Total Daily Energy"
+    name: "Total Daily Energy"
     power_id: "wattage"
     filters:
       # Multiplication factor from W to kW is 0.001

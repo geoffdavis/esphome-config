@@ -54,15 +54,15 @@ web_server:
 sensor:
   # WiFi Signal sensor.
   - platform: wifi_signal
-    name: ${name} WiFi Signal
+    name: WiFi Signal
     update_interval: 30s
 
 text_sensor:
   # Expose WiFi information as sensors.
   - platform: wifi_info
     ip_address:
-      name: ${name} IP
+      name: IP
     ssid:
-      name: ${name} SSID
+      name: SSID
     bssid:
-      name: ${name} BSSID
+      name: BSSID
