@@ -1,4 +1,4 @@
 ---
 # Uptime sensor.
 - platform: uptime
-  name: ${name} Uptime
+  name: Uptime

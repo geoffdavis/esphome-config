@@ -1,13 +1,6 @@
 ---
 # Default sensors and inputs for all ESPHome configurations
 
-substitutions:
-  # Put in front of the shared diagnostic entity names (WiFi Signal, IP,
-  # SSID, BSSID, Uptime, ESPHome Version). Defaults to the device name, as
-  # these entities were first named. Set it to "" in a device file to get
-  # generic names; HA adds the device's friendly_name in front anyway.
-  entity_prefix: "${name} "
-
 # Sync time with Home Assistant.
 time:
   - platform: homeassistant
@@ -17,13 +10,13 @@ time:
 text_sensor:
   # Expose ESPHome version as sensor.
   - platform: version
-    name: ${entity_prefix}ESPHome Version
+    name: ESPHome Version
 
 # Sensors with general information.
 sensor:
   # Uptime sensor.
   - platform: uptime
-    name: ${entity_prefix}Uptime
+    name: Uptime
 
 # Create a button to restart the unit from HomeAssistant. Rarely needed,
 # but can be handy.

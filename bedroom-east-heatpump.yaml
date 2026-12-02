@@ -3,8 +3,6 @@
 # Previous MAC Addr: MAC: ec:fa:bc:61:ca:6d (ESP01)
 # New MAC Addr: 54:32:04:3f:1e:3c # (ESP32 NanoC6)
 substitutions:
-  # Generic entity names (WiFi Signal, Uptime, ...); HA adds the friendly_name.
-  entity_prefix: ""
   # This is the name used in the log files and for the device in Home Assistant
   name: bedroom-east-heatpump
   # This is the name originally used for the device in Home Assistant, and is
