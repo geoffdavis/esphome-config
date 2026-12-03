@@ -1,19 +1,20 @@
 ---
-# Every Feit outdoor outlet runs this one file. Each one's hostname gets the
-# last three MAC bytes appended (feit-outdoor-<mac>), so the units are
-# interchangeable: any of them can take any job without a reflash. What an
-# outlet is *for* lives in HA (device name and area) and on its printed
-# label, not here.
+# Spare outdoor Feit outlet: on the network with current firmware, but not
+# deployed.
+# Its hostname gets the last three MAC bytes appended (feit-outdoor-dc6b48), so
+# this one file can be flashed onto any spare outdoor Feit without two of them
+# clashing.
 #
-# Units (all reserved in NetBox, ESPHome block 172.29.60.10-.39):
-#   60:01:94:d9:b7:48  feit-outdoor-d9b748  HA: Christmas Tree Outlet
-#   60:01:94:d9:7b:4e  feit-outdoor-d97b4e  HA: Outdoor Holiday Lights (SN 6990)
-#   60:01:94:dc:6b:48  feit-outdoor-dc6b48  spare, not in HA
+# Currently flashed on: MAC 60:01:94:dc:6b:48, the old holiday lights outlet
+# (the outlet at 60:01:94:d9:7b:4e took over that job in 2026-12).
 #
-# Flash one by address: esphome run feit-outdoor.yaml --device <ip>
-# To put a spare to work, add it in HA (it's discovered), then set its
-# device name and area there. Moving a job to another unit gives HA a new
-# device: rename its entity IDs to the old unit's.
+# To deploy it: copy this file to <new-name>.yaml, set name and
+# friendly_name, delete name_add_mac_suffix, replace this header with the
+# MAC, and flash it to the spare's current address:
+#   esphome run <new-name>.yaml --device feit-outdoor-dc6b48.local
+# Then reserve it an address in NetBox (ESPHome block, 172.29.60.10-.39) and
+# add it in HA. Drop the "Currently flashed on" line above, or this file if no
+# spare is left.
 substitutions:
   name: feit-outdoor
   friendly_name: "Feit Outdoor"
