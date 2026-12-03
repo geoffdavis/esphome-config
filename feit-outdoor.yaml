@@ -5,15 +5,16 @@
 # this one file can be flashed onto any spare outdoor Feit without two of them
 # clashing.
 #
-# Currently flashed on: MAC 60:01:94:dc:6b:48 (the outdoor holiday lights
-# outlet until 2026-12, replaced by outdoor-holiday-lights.yaml).
+# Currently flashed on: MAC 60:01:94:dc:6b:48, the old holiday lights outlet
+# (the outlet at 60:01:94:d9:7b:4e took over that job in 2026-12).
 #
-# To deploy one: copy outdoor-holiday-lights.yaml to <new-name>.yaml, set
-# its name and MAC comment, add `rename: !include common/rename.yaml` to its
-# packages, with substitution `old_name: feit-outdoor-<mac suffix>`, and run
-# `task upload -- <new-name>`. Once the plug answers under its new name,
-# drop the rename package, and give it a NetBox reservation in the ESPHome
-# block (172.29.60.10-.39).
+# To deploy it: copy this file to <new-name>.yaml, set name and
+# friendly_name, delete name_add_mac_suffix, replace this header with the
+# MAC, and flash it to the spare's current address:
+#   esphome run <new-name>.yaml --device feit-outdoor-dc6b48.local
+# Then reserve it an address in NetBox (ESPHome block, 172.29.60.10-.39) and
+# add it in HA. Drop the "Currently flashed on" line above, or this file if no
+# spare is left.
 substitutions:
   name: feit-outdoor
   friendly_name: "Feit Outdoor"
