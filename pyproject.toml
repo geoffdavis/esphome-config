@@ -8,6 +8,7 @@ dependencies = [
     # See https://github.com/echavet/MitsubishiCN105ESPHome/issues/396
     # https://github.com/echavet/MitsubishiCN105ESPHome/issues/378#issuecomment-3347999263
     "esphome==2026.11.1",
+    "universal-silabs-flasher>=1.3.0",
 ]
 
 [tool.uv]

@@ -17,8 +17,8 @@ Retired configs are deleted, not archived; git history has them.
 ## Setup
 
 The dev shell (nix flake, loaded by direnv) provides Python, uv, Node, and
-pre-commit, and syncs `.venv` with the ESPHome version pinned in
-`pyproject.toml`.
+pre-commit, and syncs `.venv` with the Python tools pinned in
+`pyproject.toml` (ESPHome, and the Zigbee radio flasher).
 
 ```bash
 direnv allow
@@ -53,6 +53,24 @@ serial (USB, or the UART header on ESP-01 based plugs):
 ```bash
 esphome run tg-lrtv.yaml --device /dev/tty.usbserial-XXXX
 ```
+
+## Zigbee radios (Silicon Labs)
+
+`.venv` also has
+[universal-silabs-flasher](https://github.com/NabuCasa/universal-silabs-flasher)
+for the Silicon Labs Zigbee coordinators (Sonoff Dongle Max and Dongle Plus
+MG24). It isn't ESPHome, but it's the same kind of job: checking and flashing
+radio firmware over USB serial. nixpkgs builds it only for Linux, so it comes
+from uv like ESPHome does.
+
+```bash
+universal-silabs-flasher --device /dev/cu.usbserial-XXXX probe   # firmware type and version
+universal-silabs-flasher --device /dev/cu.usbserial-XXXX flash --firmware coordinator.gbl
+```
+
+The Dongle Max's USB port goes straight to its MG24 radio, not to its ESP32,
+so `probe` there reports the Zigbee firmware (EZSP 7.4.5 as shipped). A
+probe can fail right after the dongle re-enumerates; run it again.
 
 ## NSPanels (NSPanel Easy)
 
