@@ -1,0 +1,28 @@
+---
+# Spare outdoor Feit outlet: on the network with current firmware, but not
+# deployed.
+# Its hostname gets the last three MAC bytes appended (feit-outdoor-dc6b48), so
+# this one file can be flashed onto any spare outdoor Feit without two of them
+# clashing.
+#
+# Currently flashed on: MAC 60:01:94:dc:6b:48 (the outdoor holiday lights
+# outlet until 2026-12, replaced by outdoor-holiday-lights.yaml).
+#
+# To deploy one: copy outdoor-holiday-lights.yaml to <new-name>.yaml, set
+# its name and MAC comment, add `rename: !include common/rename.yaml` to its
+# packages, with substitution `old_name: feit-outdoor-<mac suffix>`, and run
+# `task upload -- <new-name>`. Once the plug answers under its new name,
+# drop the rename package, and give it a NetBox reservation in the ESPHome
+# block (172.29.60.10-.39).
+substitutions:
+  name: feit-outdoor
+  friendly_name: "Feit Outdoor"
+
+esphome:
+  name_add_mac_suffix: true
+
+packages:
+  wifi: !include common/wifi.yaml
+  ipv6: !include common/ipv6.yaml
+  sensors: !include common/sensors.yaml
+  feit: !include common/feit_outlet.yaml
