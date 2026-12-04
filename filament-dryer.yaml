@@ -1,6 +1,6 @@
 ---
 # Filament dryer power monitor (Sonoff S31)
-# MAC: (fill in after first flash)
+# MAC: C4:5B:BE:E4:B0:F0, reserved at 172.29.60.21
 substitutions:
   name: filament-dryer
   friendly_name: "Filament Dryer"
