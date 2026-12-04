@@ -7,9 +7,12 @@ substitutions:
   # Plug state to set upon powerup (or after power loss)
   # See options here: https://esphome.io/components/switch/gpio.html
   restore_mode: RESTORE_DEFAULT_ON
-  # Above this the dryer counts as running. A guess until its standby draw is
-  # measured.
-  idle_wattage: "3.0"
+  # Above this the dryer counts as running. Measured: standby 0.75 W, fan
+  # only 2.9-3.7 W, heater about 180 W.
+  idle_wattage: "2.0"
+  # Above this the heater is on. The dryer pulses the heater to hold its
+  # setpoint while the fan runs throughout.
+  heating_wattage: "30"
 
 packages:
   wifi: !include common/wifi.yaml
@@ -17,3 +20,9 @@ packages:
   # ipv6: !include common/ipv6.yaml
   sensors: !include common/sensors.yaml
   sonoff_s31: !include common/sonoff_s31.yaml
+
+binary_sensor:
+  - platform: template
+    name: "Heating"
+    lambda: |-
+      return id(wattage).state > ${heating_wattage};
