@@ -11,7 +11,8 @@ substitutions:
   restore_mode: RESTORE_DEFAULT_ON
   # TGWF115APM (Big 15A plug)
   current_resistor: "0.00228"
-  voltage_divider: "2120"
+  # Calibrated for this unit: 2120 read 112.1 V when Den UPS A read 119.0 V
+  voltage_divider: "2250"
   wattage_multiplier: "0.001"
   voltage: "120.0"
 
