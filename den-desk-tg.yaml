@@ -1,10 +1,11 @@
 ---
-# TopGreener TGWF115APM-NK (15A), ESP8266 on an ESP-01 style module.
-# First flash is over serial (see README, "Validate, build, flash"); later
-# updates go over the network.
+# TopGreener TGWF115APM-NK (15A) feeding the Den desk power strip.
+# ESP8266 on an ESP-01 style module, same age and firmware as tg-dishwasher.
+# First flash: tuya-convert (old Tuya firmware), or serial as a fallback.
+# Later updates go over the network.
 substitutions:
-  name: tg-new-plug  # placeholder: rename before flashing
-  friendly_name: "New Plug"  # placeholder
+  name: den-desk-tg
+  friendly_name: "Den Desk Power Strip"
   # Plug state to set upon powerup (or after power loss)
   # See options here: https://esphome.io/components/switch/gpio.html
   restore_mode: RESTORE_DEFAULT_ON
