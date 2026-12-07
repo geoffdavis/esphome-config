@@ -1,0 +1,30 @@
+---
+# TopGreener TGWF115APM-NK (15A) feeding the kitchen refrigerator, to measure
+# what the fridge draws. ESP8285 (1 MB), MAC 84:0d:8e:4a:5b:ab. It arrived
+# on Tasmota 9.2.0 lite and moved to ESPHome through Tasmota's firmware
+# upgrade page (gzipped firmware.bin). Later updates go over the network.
+#
+# The fridge must never be left without power, so the relay is ALWAYS_ON and
+# turns itself straight back on if anything (the button, HA) switches it off.
+substitutions:
+  name: kitchen-fridge-tg
+  friendly_name: "Refrigerator"
+  restore_mode: ALWAYS_ON
+  # TGWF115APM (Big 15A plug)
+  current_resistor: "0.00228"
+  voltage_divider: "2120"
+  wattage_multiplier: "0.001"
+  voltage: "120.0"
+
+packages:
+  wifi: !include common/wifi.yaml
+  sensors: !include common/sensors.yaml
+  esp01: !include common/esp01.yaml
+  topgreener: !include common/outlet-topgreener.yaml
+
+switch:
+  # Merges into the package's relay (same id)
+  - id: !extend relay
+    on_turn_off:
+      then:
+        - switch.turn_on: relay
