@@ -1,0 +1,34 @@
+---
+# TopGreener TGWF115APM-NK (15A) feeding the kitchen refrigerator, to measure
+# what the fridge draws. This is the former tg-spare: ESP8266 on an ESP-01
+# style module, same firmware as den-desk-tg.
+#
+# The fridge must never be left without power, so the relay is ALWAYS_ON and
+# turns itself straight back on if anything (the button, HA) switches it off.
+#
+# First upload renames tg-spare over the network (old_name + rename package).
+# After that upload, drop old_name and the rename package.
+substitutions:
+  name: kitchen-fridge-tg
+  old_name: tg-spare
+  friendly_name: "Refrigerator"
+  restore_mode: ALWAYS_ON
+  # TGWF115APM (Big 15A plug)
+  current_resistor: "0.00228"
+  voltage_divider: "2120"
+  wattage_multiplier: "0.001"
+  voltage: "120.0"
+
+packages:
+  wifi: !include common/wifi.yaml
+  sensors: !include common/sensors.yaml
+  esp01: !include common/esp01.yaml
+  topgreener: !include common/outlet-topgreener.yaml
+  rename: !include common/rename.yaml
+
+switch:
+  # Merges into the package's relay (same id)
+  - id: !extend relay
+    on_turn_off:
+      then:
+        - switch.turn_on: relay
