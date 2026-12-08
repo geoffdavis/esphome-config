@@ -11,6 +11,7 @@ the doorbell, smart plugs, an NSPanel, and a few one-offs.
 | `common/` | Shared packages: board definitions, wifi/api/ota, heat pump, outlet types. |
 | `fonts/` | Fonts for devices with displays (the den BT proxy's OLED). |
 | `scripts/` | `generate_secrets.sh`, which `task secrets` runs. |
+| `docs/` | Longer how-tos, such as serial-flashing the Sonoff S31. |
 
 Retired configs are deleted, not archived; git history has them.
 
@@ -53,6 +54,9 @@ serial (USB, or the UART header on ESP-01 based plugs):
 ```bash
 esphome run tg-lrtv.yaml --device /dev/tty.usbserial-XXXX
 ```
+
+The Sonoff S31s are flashed with an FTDI adapter and a pogo-pin clamp; wiring
+and steps are in [docs/sonoff-s31-serial-flashing.md](docs/sonoff-s31-serial-flashing.md).
 
 ## Zigbee radios (Silicon Labs)
 
