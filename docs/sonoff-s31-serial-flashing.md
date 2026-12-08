@@ -10,8 +10,8 @@ the network. Anything reachable takes an OTA instead (`task upload -- <device>`)
 ## Hardware
 
 - **USB-to-TTL adapter:** blue FTDI FT232RL board in a clear case, with a
-  3V3/5V "TTL LEVEL" jumper by the USB end and a 6-pin header labelled
-  CTS, RTS, RXD, TXD, GND, VCC.
+  3V3/5V "TTL LEVEL" jumper by the USB end (set to **3V3**, confirmed) and a
+  6-pin header labelled CTS, RTS, RXD, TXD, GND, VCC.
 - **Pogo-pin clamp:** orange spring clip with a single row of six pogo pins,
   which clamps onto the S31's pads, so nothing needs soldering.
 - **Dupont leads:** four in use (orange, brown, black, red). The green and yellow
@@ -36,8 +36,6 @@ plug's RX.
 
 **To confirm against the rig** (the photo can't settle these):
 
-- The jumper's position. It has to be on **3V3**; the photo doesn't show
-  which pair it bridges.
 - The lead order on the adapter header. It's read from the colours where they
   leave the housing (orange, brown, black, red from the RXD end), and the clamp
   end is traced by colour, not followed wire by wire.
