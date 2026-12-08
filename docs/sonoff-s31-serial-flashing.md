@@ -19,9 +19,11 @@ the network. Anything reachable takes an OTA instead (`task upload -- <device>`)
 
 ## Wiring
 
-From the photo: one 4-way Dupont housing sits on the adapter's RXD, TXD, GND
-and VCC pins (CTS and RTS are empty). At the clamp, black is on pin 1, pins 2
-and 3 are empty, and orange, brown and red are on pins 4, 5 and 6.
+One 4-way Dupont housing sits on the adapter's RXD, TXD, GND and VCC pins
+(CTS and RTS are empty). The lead colours at the adapter are confirmed: red
+VCC, black GND, brown TXD, orange RXD. At the clamp (from the photo), black is
+on pin 1, pins 2 and 3 are empty, and orange, brown and red are on pins 4, 5
+and 6.
 
 | FTDI pin | Lead | Clamp pin | S31 pad |
 | --- | --- | --- | --- |
@@ -34,14 +36,10 @@ and 3 are empty, and orange, brown and red are on pins 4, 5 and 6.
 TX and RX cross: the adapter's RXD goes to the plug's TX and its TXD to the
 plug's RX.
 
-**To confirm against the rig** (the photo can't settle these):
-
-- The lead order on the adapter header. It's read from the colours where they
-  leave the housing (orange, brown, black, red from the RXD end), and the clamp
-  end is traced by colour, not followed wire by wire.
-- Which S31 pad each clamp pin lands on. The S31 column is from the S31's
-  published pinout (one row of pads marked VCC, RX, TX, GND on the edge of its
-  board), not from the photo; it's consistent with the clamp wiring above.
+**Still to confirm against the rig:** which S31 pad each clamp pin lands on.
+The S31 column is from the S31's published pinout (one row of pads marked VCC,
+RX, TX, GND on the edge of its board), not from the photo; it's consistent with
+the clamp wiring above.
 
 ## Before you start
 
