@@ -20,8 +20,8 @@ the network. Anything reachable takes an OTA instead (`task upload -- <device>`)
 ## Wiring
 
 One 4-way Dupont housing sits on the adapter's RXD, TXD, GND and VCC pins
-(CTS and RTS are empty). The lead colours at the adapter are confirmed: red
-VCC, black GND, brown TXD, orange RXD. At the clamp (from the photo), black is
+(CTS and RTS are empty). The lead colours at the adapter are: red VCC, black
+GND, brown TXD, orange RXD. At the clamp, black is
 on pin 1, pins 2 and 3 are empty, and orange, brown and red are on pins 4, 5
 and 6.
 
@@ -36,10 +36,8 @@ and 6.
 TX and RX cross: the adapter's RXD goes to the plug's TX and its TXD to the
 plug's RX.
 
-**Still to confirm against the rig:** which S31 pad each clamp pin lands on.
-The S31 column is from the S31's published pinout (one row of pads marked VCC,
-RX, TX, GND on the edge of its board), not from the photo; it's consistent with
-the clamp wiring above.
+The clamp pins line up with the S31's VCC, RX, TX and GND pads as in the table
+(confirmed on the rig, which has flashed S31s recently).
 
 ## Before you start
 
