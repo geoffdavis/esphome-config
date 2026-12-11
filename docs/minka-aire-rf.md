@@ -31,6 +31,12 @@ nix run nixpkgs#rtl_433 -- -f 303.9M -s 1024k -A -S unknown
 - Fixed codes (no rolling code), so replaying them works.
 - Frame = 7-bit address (the DIP switches in the control and the fan's
   receiver) + 6-bit command. Each room has its own address.
+- The older controls have 4 DIP switches. Den's are all on (checked
+  2026-12-11), giving `0111110`, so "on" is probably 1 and the four
+  switches are four of bits 1–5 (bit 0 is the leftmost). East (`0111010`)
+  differs only in bit 4, so it likely has one switch off. Which switch is
+  which bit isn't mapped; the firmware takes the address as heard, so
+  it doesn't need to be.
 
 A Broadlink RM Pro+ can't do these: it's 315/433 MHz only, and its sweep
 finds the signal but never learns a code.
