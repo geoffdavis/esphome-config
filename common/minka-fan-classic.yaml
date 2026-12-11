@@ -1,6 +1,7 @@
 ---
 # One Minka Aire ceiling fan on the older wall control (High/Med/Low/Off,
-# Reverse, one Light button that toggles). Needs common/minka-rf-radio.yaml.
+# Reverse, one Light button: a tap toggles it, a hold cycles brightness up
+# and down). Needs common/minka-rf-radio.yaml.
 # Include once per fan:
 #
 #   den_fan: !include
@@ -84,6 +85,23 @@ button:
           id: minka_send
           code: !lambda return (${address} << 6) | 0x04;
 
+  # Holding Light at the wall cycles brightness (up to full, down to dim,
+  # back up); this holds it ~1 s (44 frames). Which way it goes depends on
+  # where the fan's cycle is, and the fan never reports it. Marks the light
+  # on first, so the light entity's write sends nothing.
+  - platform: template
+    name: ${fan_name} Fan Light Brightness Step
+    on_press:
+      - lambda: |-
+          if (!id(${fan_id}_light_on)) {
+            id(${fan_id}_light_on) = true;
+            id(${fan_id}_light).turn_on().perform();
+          }
+      - script.execute:
+          id: minka_send_frames
+          code: !lambda return (${address} << 6) | 0x01;
+          frames: !lambda return 44;
+
 event:
   - platform: template
     id: ${fan_id}_wall
@@ -94,6 +112,7 @@ event:
       - low
       - "off"
       - light
+      - light_hold
       - reverse
 
 script:
@@ -142,13 +161,27 @@ script:
               id(${fan_id}).turn_off().perform();
               id(${fan_id}_wall).trigger("off");
               break;
-            case 0x01: {
-              bool on = !id(${fan_id}_light_on);
-              id(${fan_id}_light_on) = on;
-              (on ? id(${fan_id}_light).turn_on() : id(${fan_id}_light).turn_off()).perform();
-              id(${fan_id}_wall).trigger("light");
-              break;
-            }
+            case 0x01: id(${fan_id}_light_press).execute(code); break;
             case 0x04: id(${fan_id}_wall).trigger("reverse"); break;
             default: ESP_LOGW("minka", "${fan_name}: unknown command 0x%02X", code & 0x3F);
           }
+
+  # Light at the wall: a tap toggles, a hold only changes brightness. A tap
+  # is ~15 frames (~0.3 s), so if the code is still arriving 0.6 s after the
+  # press began it's a hold. (The radio's decoder updates minka_last_code
+  # and minka_last_ms on every frame, release frames included.)
+  - id: ${fan_id}_light_press
+    mode: restart
+    parameters:
+      code: int
+    then:
+      - delay: 600ms
+      - lambda: |-
+          if (id(minka_last_code) == code && millis() - id(minka_last_ms) < 150) {
+            id(${fan_id}_wall).trigger("light_hold");
+            return;
+          }
+          bool on = !id(${fan_id}_light_on);
+          id(${fan_id}_light_on) = on;
+          (on ? id(${fan_id}_light).turn_on() : id(${fan_id}_light).turn_off()).perform();
+          id(${fan_id}_wall).trigger("light");

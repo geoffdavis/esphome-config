@@ -61,6 +61,9 @@ Same commands as the Den; the address differs in one bit.
 | Light toggle | `0111010 000001` | `0x0E81` |
 | Fan Reverse | `0111010 000100` | `0x0E84` |
 
+On both older controls a tap on Light toggles it; holding Light cycles the
+brightness up to full, down to dim and back up, for as long as it's held.
+
 ### West Bedroom — ring control, first 7 bits `0111111`
 
 The 8th bit is always 1 and the commands aren't one bit per button, so this
@@ -96,7 +99,15 @@ it; tune the 44 in `common/minka-fan-ring.yaml` at bring-up.
   command flips it the wrong way; one press at the wall resyncs.
 - **Wall presses** update the fan and light entities and fire the
   `<Room> Fan Wall Control` event. Held-button repeats and release frames are
-  ignored.
+  ignored, except for the light buttons: a light press waits 0.6 s to see
+  whether the code is still arriving. A tap toggles (older controls) or turns
+  the light on/off (ring); a hold only changes brightness, so it leaves the
+  light's state alone and fires `light_hold` (older) or `light_brighten` /
+  `light_dim` (ring).
+- **Brightness from HA:** `<Room> Fan Light Brightness Step` (Den, East) and
+  `West Bedroom Fan Light Brighten` / `Dim` hold the light code for ~1 s.
+  The fan never reports brightness, so these step it, and on the older
+  controls the step goes whichever way the fan's cycle is heading.
 - **Each fan and light remembers what it last sent or heard**, and sends a
   command only when the new state differs. A wall press sets that first, so
   syncing HA from it isn't echoed back, and other fans' commands are never
@@ -120,8 +131,10 @@ it; tune the 44 in `common/minka-fan-ring.yaml` at bring-up.
    log `Heard 0x....` with the address and command above.
 4. Toggle each fan and light from HA: the fan should follow, and the log
    should show `Sent 0x....`.
-5. West Bedroom: press Brighten and Dim in HA and check that each moves the
-   light about one step; change their frame count if not.
+5. Lights: tap and hold each wall light button and check HA's light state
+   follows a tap but not a hold (raise the 0.6 s if a tap reads as a hold).
+   Then press the brightness buttons in HA and check each moves the light
+   about one step; change their frame count (44) if not.
 6. If a fan doesn't respond, try `frequency: 303.85MHz` (older controls) or
    `303.65MHz` (ring control) in `common/minka-rf-radio.yaml`, then raise
    `send_times`.

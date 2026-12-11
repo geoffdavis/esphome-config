@@ -125,6 +125,8 @@ event:
       - reverse
       - light_on
       - light_off
+      - light_brighten
+      - light_dim
 
 script:
   # Turning on at a speed fires on_turn_on and on_speed_set together; the
@@ -177,7 +179,31 @@ script:
               id(${fan_id}_wall).trigger("off");
               break;
             case 0x21: id(${fan_id}_wall).trigger("reverse"); break;
-            case 0x25: set_light(true); id(${fan_id}_wall).trigger("light_on"); break;
-            case 0x29: set_light(false); id(${fan_id}_wall).trigger("light_off"); break;
+            // Light On turns it on whether tapped or held, so update now;
+            // Light Off only turns it off when tapped (held, it dims).
+            case 0x25:
+              set_light(true);
+              id(${fan_id}_light_press).execute(code);
+              break;
+            case 0x29: id(${fan_id}_light_press).execute(code); break;
             default: ESP_LOGW("minka", "${fan_name}: unknown command 0x%02X", code & 0x3F);
           }
+
+  # Light On/Off at the wall: a tap is ~15 frames (~0.3 s), so if the code
+  # is still arriving 0.6 s after the press began it's a hold (brighten or
+  # dim). (The radio's decoder updates minka_last_code and minka_last_ms on
+  # every frame, release frames included.)
+  - id: ${fan_id}_light_press
+    mode: restart
+    parameters:
+      code: int
+    then:
+      - delay: 600ms
+      - lambda: |-
+          bool held = id(minka_last_code) == code && millis() - id(minka_last_ms) < 150;
+          bool up = (code & 0x3F) == 0x25;
+          if (!up && !held) {
+            id(${fan_id}_light_on) = false;
+            id(${fan_id}_light).turn_off().perform();
+          }
+          id(${fan_id}_wall).trigger(held ? (up ? "light_brighten" : "light_dim") : (up ? "light_on" : "light_off"));
