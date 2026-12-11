@@ -101,8 +101,15 @@ it; tune the 44 in `common/minka-fan-ring.yaml` at bring-up.
 
 - **State is assumed.** The fans never report back, so HA shows what the node
   last sent or heard. A press the node misses leaves HA wrong until the next
-  one. The older controls' light only toggles: if HA has it wrong, an HA
-  command flips it the wrong way; one press at the wall resyncs.
+  one. To bring them back in line:
+  - **Fan speed, West light:** press the right button at the wall, or press
+    `<Room> Fan Resend` in HA, which sends the speed (and West's light) as HA
+    shows them even if nothing changed. (Setting HA to the state it already
+    shows sends nothing.)
+  - **Den and East light:** it only toggles, so if HA has it the wrong way
+    round, every press, wall or HA, flips both and they stay opposite.
+    Press `<Room> Fan Light Out of Sync`, which flips HA's state without
+    sending anything.
 - **Wall presses** update the fan and light entities and fire the
   `<Room> Fan Wall Control` event. Held-button repeats and release frames are
   ignored, except for the light buttons: a light press waits 0.6 s to see

@@ -105,6 +105,20 @@ button:
           release: !lambda return (${address} << 5);
           code: !lambda return (${address} << 5) | 0x01;
 
+  # Sends the fan's speed and light as HA shows them even if nothing changed, to bring
+  # a fan that's out of step back in line.
+  - platform: template
+    name: ${fan_name} Fan Resend
+    on_press:
+      - lambda: |-
+          static const int speeds[] = {0x0A, 0x02, 0x04, 0x08};  // off, low, medium, high
+          int speed = id(${fan_id}).state ? id(${fan_id}).speed : 0;
+          int code = (${address} << 5) | speeds[speed < 0 || speed > 3 ? 0 : speed];
+          id(${fan_id}_fan_code) = code;
+          id(minka_send).execute(code, ${address} << 5);
+          // Light On/Off are explicit, so the light can be resent too.
+          id(minka_send).execute((${address} << 5) | (id(${fan_id}_light_on) ? 0x05 : 0x09), ${address} << 5);
+
   # Holding Light On at the wall brightens and holding Light Off dims; these
   # hold the code for ~1 s (44 frames). The fan never reports brightness, so
   # these step it rather than set it. Brighten also turns the light on.

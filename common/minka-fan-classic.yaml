@@ -18,8 +18,8 @@
 # The remembered fan code and light state below are what was last sent or
 # heard. A command is sent only when it differs, so a wall press (which sets
 # them first) isn't echoed, and turning on a light HA already shows on
-# doesn't toggle it off. If HA's light is wrong, one press at the wall
-# resyncs it.
+# doesn't toggle it off. If HA's light is the wrong way round, a press can't
+# fix it (it flips both): use the Light Out of Sync button.
 
 globals:
   - id: ${fan_id}_fan_code
@@ -101,6 +101,32 @@ button:
           id: minka_send
           release: !lambda return (${address} << 6);
           code: !lambda return (${address} << 6) | 0x04;
+
+  # Sends the fan's speed as HA shows it even if nothing changed, to bring
+  # a fan that's out of step back in line.
+  - platform: template
+    name: ${fan_name} Fan Resend
+    on_press:
+      - lambda: |-
+          static const int speeds[] = {0x02, 0x08, 0x10, 0x20};  // off, low, medium, high
+          int speed = id(${fan_id}).state ? id(${fan_id}).speed : 0;
+          int code = (${address} << 6) | speeds[speed < 0 || speed > 3 ? 0 : speed];
+          id(${fan_id}_fan_code) = code;
+          id(minka_send).execute(code, ${address} << 6);
+
+  # The light only toggles, so if HA shows it the wrong way round, every
+  # press (wall or HA) flips both and they stay opposite. This flips what
+  # the node thinks without sending anything.
+  - platform: template
+    name: ${fan_name} Fan Light Out of Sync
+    on_press:
+      - lambda: |-
+          bool on = !id(${fan_id}_light_on);
+          id(${fan_id}_light_on) = on;
+          // Show it in HA without an output write (see _light_press).
+          id(${fan_id}_light)->remote_values.set_state(on);
+          id(${fan_id}_light)->current_values = id(${fan_id}_light)->remote_values;
+          id(${fan_id}_light)->publish_state();
 
   # Holding Light at the wall cycles brightness (up to full, down to dim,
   # back up); this holds it ~1 s (44 frames). Which way it goes depends on
