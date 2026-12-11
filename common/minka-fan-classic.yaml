@@ -1,0 +1,105 @@
+---
+# One Minka Aire ceiling fan on the older wall control (High/Med/Low/Off,
+# Reverse, one Light button that toggles). Needs common/minka-rf-radio.yaml.
+# Include once per fan:
+#
+#   den_fan: !include
+#     file: common/minka-fan-classic.yaml
+#     vars:
+#       fan_id: den_fan      # id prefix
+#       fan_name: Den        # HA name prefix
+#       address: "0b0111110" # 7-bit address (the DIP switches)
+#
+# and call <fan_id>_rx from the device's minka_dispatch script.
+#
+# Frame = address (7 bits) + command (6 bits, one bit per button).
+# The fan never reports back: HA's state is whatever it last sent or heard.
+# The light button only toggles, so a light HA has wrong flips the wrong way;
+# one press at the wall puts HA and the fan back in step.
+
+fan:
+  - platform: template
+    id: ${fan_id}
+    name: ${fan_name} Fan
+    speed_count: 3
+    restore_mode: NO_RESTORE
+    on_turn_on:
+      - script.execute: ${fan_id}_send_state
+    on_turn_off:
+      - script.execute: ${fan_id}_send_state
+    on_speed_set:
+      - script.execute: ${fan_id}_send_state
+
+output:
+  - platform: template
+    id: ${fan_id}_light_output
+    type: binary
+    write_action:
+      - script.execute:
+          id: minka_send
+          code: !lambda return (${address} << 6) | 0x01;
+
+light:
+  - platform: binary
+    id: ${fan_id}_light
+    name: ${fan_name} Fan Light
+    output: ${fan_id}_light_output
+    restore_mode: RESTORE_DEFAULT_OFF
+
+button:
+  - platform: template
+    name: ${fan_name} Fan Reverse
+    on_press:
+      - script.execute:
+          id: minka_send
+          code: !lambda return (${address} << 6) | 0x04;
+
+event:
+  - platform: template
+    id: ${fan_id}_wall
+    name: ${fan_name} Fan Wall Control
+    event_types:
+      - high
+      - medium
+      - low
+      - "off"
+      - light
+      - reverse
+
+script:
+  # Turning on at a speed fires on_turn_on and on_speed_set together; the
+  # restart plus delay sends once.
+  - id: ${fan_id}_send_state
+    mode: restart
+    then:
+      - delay: 50ms
+      - script.execute:
+          id: minka_send
+          code: !lambda |-
+            static const int speeds[] = {0x02, 0x08, 0x10, 0x20};  // off, low, medium, high
+            int speed = id(${fan_id}).state ? id(${fan_id}).speed : 0;
+            return (${address} << 6) | speeds[speed < 0 || speed > 3 ? 0 : speed];
+
+  # A wall press: update HA's state (without sending it back) and fire the event.
+  - id: ${fan_id}_rx
+    parameters:
+      code: int
+    then:
+      - lambda: |-
+          if ((code >> 6) != ${address})
+            return;
+          id(minka_rx_hold_until) = millis() + 300;
+          auto set_speed = [](int speed) {
+            auto call = id(${fan_id}).turn_on();
+            call.set_speed(speed);
+            call.perform();
+          };
+          switch (code & 0x3F) {
+            case 0x20: set_speed(3); id(${fan_id}_wall).trigger("high"); break;
+            case 0x10: set_speed(2); id(${fan_id}_wall).trigger("medium"); break;
+            case 0x08: set_speed(1); id(${fan_id}_wall).trigger("low"); break;
+            case 0x02: id(${fan_id}).turn_off().perform(); id(${fan_id}_wall).trigger("off"); break;
+            case 0x01: id(${fan_id}_light).toggle().perform(); id(${fan_id}_wall).trigger("light"); break;
+            case 0x04: id(${fan_id}_wall).trigger("reverse"); break;
+            default: ESP_LOGW("minka", "${fan_name}: unknown command 0x%02X", code & 0x3F);
+          }

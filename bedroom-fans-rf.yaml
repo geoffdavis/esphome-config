@@ -1,0 +1,60 @@
+---
+# Hardware: ESP32 D1 mini form factor (board: wemos_d1_mini32) + CC1101
+#   module (433 MHz-matched board, 315 MHz SMA antenna). Not built yet:
+#   confirm the board, and add its MAC here, when flashing.
+# Purpose: the East and West Bedroom Minka Aire ceiling fans over RF, and their
+#   wall-control presses back to HA. Goes between the two bedrooms: from the
+#   Den both came in weak. Codes and capture: docs/minka-aire-rf.md.
+# Wiring (CC1101 -> ESP32): VCC -> 3V3 (never 5 V), GND -> GND, SCK -> GPIO18,
+#   MOSI -> GPIO23, MISO -> GPIO19, CSN -> GPIO5, GDO0 -> GPIO26. GDO2 unused.
+substitutions:
+  name: bedroom-fans-rf
+  friendly_name: Bedroom Fans RF
+  spi_clk_pin: GPIO18
+  spi_mosi_pin: GPIO23
+  spi_miso_pin: GPIO19
+  cc1101_cs_pin: GPIO5
+  cc1101_gdo0_pin: GPIO26
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: wemos_d1_mini32
+  framework:
+    type: esp-idf
+
+# DEBUG logs every frame heard and sent (tag "minka"), for range testing.
+logger:
+  level: DEBUG
+
+packages:
+  wifi: !include common/wifi.yaml
+  ipv6: !include common/ipv6.yaml
+  sensors: !include common/sensors.yaml
+  radio: !include common/minka-rf-radio.yaml
+  east_fan: !include
+    file: common/minka-fan-classic.yaml
+    vars:
+      fan_id: east_fan
+      fan_name: East Bedroom
+      address: "0b0111010"
+  west_fan: !include
+    file: common/minka-fan-ring.yaml
+    vars:
+      fan_id: west_fan
+      fan_name: West Bedroom
+      address: "0b0111111"
+
+script:
+  - id: minka_dispatch
+    parameters:
+      code: int
+    then:
+      - script.execute:
+          id: east_fan_rx
+          code: !lambda return code;
+      - script.execute:
+          id: west_fan_rx
+          code: !lambda return code;

@@ -1,0 +1,111 @@
+# Minka Aire ceiling fans over RF (CC1101)
+
+Three Minka Aire fans have wall-box RF controls: Den and East Bedroom (older
+style: High/Med/Low/Off, Reverse, one Light toggle) and West Bedroom (newer
+ring style: speeds in a ring, Reverse, Light On and Light Off). An ESP32 with
+a CC1101 sends their codes and hears the wall controls, so HA can drive the
+fans and see presses at the wall.
+
+| File | What it is |
+| --- | --- |
+| `common/minka-rf-radio.yaml` | CC1101, transmitter, receiver, frame decoder, `minka_send` |
+| `common/minka-fan-classic.yaml` | One fan on the older control (fan, light, reverse, wall event) |
+| `common/minka-fan-ring.yaml` | One fan on the ring control |
+| `den-fan-rf.yaml` | Den node: the Den fan |
+| `bedroom-fans-rf.yaml` | Node between the bedrooms: East and West fans |
+
+## The signal
+
+Captured 2026-12-10 with an RTL-SDR on a Mac:
+
+```bash
+nix run nixpkgs#rtl_433 -- -f 303.9M -s 1024k -A -S unknown
+```
+
+- OOK. Older controls ≈ 303.85 MHz, the ring control ≈ 303.65 MHz (offsets
+  from `rtl_433`'s 303.9 MHz centre: −46 kHz and −245 kHz).
+- 13 bits per frame, MSB first, ≈ 983 µs per bit: `0` = ~300 µs high then
+  ~680 µs low, `1` = ~630 µs high then ~360 µs low. No sync pulse.
+- Frames repeat every ~12 ms while a button is held; on release a control
+  sends a few frames with the command bits all 0.
+- Fixed codes (no rolling code), so replaying them works.
+- Frame = 7-bit address (the DIP switches in the control and the fan's
+  receiver) + 6-bit command. Each room has its own address.
+
+A Broadlink RM Pro+ can't do these: it's 315/433 MHz only, and its sweep
+finds the signal but never learns a code.
+
+## Codes
+
+### Den — older control, address `0111110`
+
+| Button | Frame | Hex |
+| --- | --- | --- |
+| Fan High | `0111110 100000` | `0x0FA0` |
+| Fan Medium | `0111110 010000` | `0x0F90` |
+| Fan Low | `0111110 001000` | `0x0F88` |
+| Fan Off | `0111110 000010` | `0x0F82` |
+| Light toggle | `0111110 000001` | `0x0F81` |
+| Fan Reverse | `0111110 000100` | `0x0F84` |
+
+### East Bedroom — older control, address `0111010`
+
+Same commands as the Den; the address differs in one bit.
+
+| Button | Frame | Hex |
+| --- | --- | --- |
+| Fan High | `0111010 100000` | `0x0EA0` |
+| Fan Medium | `0111010 010000` | `0x0E90` |
+| Fan Low | `0111010 001000` | `0x0E88` |
+| Fan Off | `0111010 000010` | `0x0E82` |
+| Light toggle | `0111010 000001` | `0x0E81` |
+| Fan Reverse | `0111010 000100` | `0x0E84` |
+
+### West Bedroom — ring control, first 7 bits `0111111`
+
+The 8th bit is always 1 and the commands aren't one bit per button, so this
+control may use an 8-bit address (it has two DIP banks) and a 5-bit command.
+The configs match on the first 7 bits, which works either way.
+
+| Button | Frame | Hex |
+| --- | --- | --- |
+| Fan High | `0111111 101000` | `0x0FE8` |
+| Fan Medium | `0111111 100100` | `0x0FE4` |
+| Fan Low | `0111111 100010` | `0x0FE2` |
+| Fan Off | `0111111 101010` | `0x0FEA` |
+| Fan Reverse | `0111111 100001` | `0x0FE1` |
+| Light On | `0111111 100101` | `0x0FE5` |
+| Light Off | `0111111 101001` | `0x0FE9` |
+
+Light On was heard as a single frame (the others, 4–17 each). Confirm it at
+bring-up: press Light On at the wall and check the `minka` log line.
+
+## How the firmware behaves
+
+- **State is assumed.** The fans never report back, so HA shows what the node
+  last sent or heard. A press the node misses leaves HA wrong until the next
+  one. The older controls' light only toggles: if HA has it wrong, an HA
+  command flips it the wrong way; one press at the wall resyncs.
+- **Wall presses** update the fan and light entities and fire the
+  `<Room> Fan Wall Control` event. Held-button repeats and release frames are
+  ignored. For 300 ms after a press the node sends nothing, so updating HA's
+  state doesn't echo the code back.
+- **Boot:** nothing is sent for the first 15 s, so restoring the light's
+  state can't toggle a fan light.
+- **Sending:** each command goes out 12 times (~150 ms), like a short press.
+  One radio frequency (303.75 MHz) serves both control generations; tune it
+  if a fan won't respond (below).
+
+## Bring-up checklist
+
+1. Wire per the header of the device file. The CC1101 is **3.3 V only**.
+2. Flash over USB the first time: `esphome run <device>.yaml --device /dev/cu.usbserial-XXXX`.
+3. `esphome logs <device>.yaml` and press each wall button: every press should
+   log `Heard 0x....` with the address and command above.
+4. Toggle each fan and light from HA: the fan should follow, and the log
+   should show `Sent 0x....`.
+5. If a fan doesn't respond, try `frequency: 303.85MHz` (older controls) or
+   `303.65MHz` (ring control) in `common/minka-rf-radio.yaml`, then raise
+   `send_times`.
+6. Reserve the node an address in NetBox, add its MAC to the device file, and
+   remove any matching automations on the old Broadlink.
