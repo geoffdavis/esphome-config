@@ -16,7 +16,8 @@
 # per button (Off is High|Low), and the 8th bit is always set, so this may
 # really be an 8-bit address from its two DIP banks. Matching on the first 7
 # bits works either way. Light On/Off are the light's up/down buttons:
-# holding one repeats the same code (docs/minka-aire-rf.md).
+# holding one repeats the same code, which brightens or dims; the Brighten
+# and Dim buttons below send a held code (docs/minka-aire-rf.md).
 #
 # The fan never reports back: HA's state is whatever it last sent or heard.
 # The remembered fan code and light state below are what was last sent or
@@ -87,6 +88,30 @@ button:
       - script.execute:
           id: minka_send
           code: !lambda return (${address} << 6) | 0x21;
+
+  # Holding Light On at the wall brightens and holding Light Off dims; these
+  # hold the code for ~1 s (44 frames). The fan never reports brightness, so
+  # these step it rather than set it. Brighten also turns the light on.
+  - platform: template
+    name: ${fan_name} Fan Light Brighten
+    on_press:
+      - lambda: |-
+          if (!id(${fan_id}_light_on)) {
+            // Mark it on first, so the light entity's write sends nothing.
+            id(${fan_id}_light_on) = true;
+            id(${fan_id}_light).turn_on().perform();
+          }
+      - script.execute:
+          id: minka_send_frames
+          code: !lambda return (${address} << 6) | 0x25;
+          frames: !lambda return 44;
+  - platform: template
+    name: ${fan_name} Fan Light Dim
+    on_press:
+      - script.execute:
+          id: minka_send_frames
+          code: !lambda return (${address} << 6) | 0x29;
+          frames: !lambda return 44;
 
 event:
   - platform: template

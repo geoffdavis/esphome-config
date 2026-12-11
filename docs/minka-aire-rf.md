@@ -82,9 +82,11 @@ A held button keeps repeating the same code, and release sends `0x0FE0`.
 Dimming has no code of its own: the fan's receiver times how long a code
 keeps arriving. A tap on Light On turns the light on at its last brightness
 and a tap on Light Off turns it off; holding Light On brightens and holding
-Light Off dims. The firmware exposes a plain on/off light and sends 12
-frames (~120 ms), about as long as a tap, so HA's on keeps whatever
-brightness was last set at the wall.
+Light Off dims. The firmware exposes an on/off light that sends a tap, so
+HA's on keeps whatever brightness was last set, plus **West Bedroom Fan
+Light Brighten** and **Dim** buttons that hold the code for ~1 s (44
+frames). The fan never reports brightness, so they step it rather than set
+it; tune the 44 in `common/minka-fan-ring.yaml` at bring-up.
 
 ## How the firmware behaves
 
@@ -103,7 +105,8 @@ brightness was last set at the wall.
 - **Boot:** each light's first output write is its restored state, applied
   at boot; it's remembered but not sent, so a reboot can't toggle a fan
   light. Every later command (HA or the device's web UI) goes out.
-- **Sending:** each command goes out 12 times (~150 ms), like a short press.
+- **Sending:** each command goes out 12 times (~275 ms), like a short press,
+  followed by 3 release frames as a wall control sends when let go.
   One radio frequency (303.75 MHz) serves both control generations; tune it
   if a fan won't respond (below).
 
@@ -117,8 +120,10 @@ brightness was last set at the wall.
    log `Heard 0x....` with the address and command above.
 4. Toggle each fan and light from HA: the fan should follow, and the log
    should show `Sent 0x....`.
-5. If a fan doesn't respond, try `frequency: 303.85MHz` (older controls) or
+5. West Bedroom: press Brighten and Dim in HA and check that each moves the
+   light about one step; change their frame count if not.
+6. If a fan doesn't respond, try `frequency: 303.85MHz` (older controls) or
    `303.65MHz` (ring control) in `common/minka-rf-radio.yaml`, then raise
    `send_times`.
-6. Reserve the node an address in NetBox, add its MAC to the device file, and
+7. Reserve the node an address in NetBox, add its MAC to the device file, and
    remove any matching automations on the old Broadlink.

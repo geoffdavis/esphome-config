@@ -90,16 +90,35 @@ script:
     parameters:
       code: int
     then:
+      - script.execute:
+          id: minka_send_frames
+          code: !lambda return code;
+          frames: !lambda return 12;
+
+  # Sends a frame <frames> times (~23 ms each), as if the button were held
+  # that long, then the release frame (command bits 0) a wall control sends
+  # when let go. The ring control's light dims or brightens for as long as
+  # its code keeps arriving. Blocks the loop while it sends.
+  - id: minka_send_frames
+    mode: queued
+    parameters:
+      code: int
+      frames: int
+    then:
       - lambda: |-
-          auto call = id(minka_tx).transmit();
-          auto *data = call.get_data();
-          data->set_carrier_frequency(0);
-          for (int bit = 12; bit >= 0; bit--) {
-            bool one = (code >> bit) & 1;
-            data->mark(one ? 640 : 320);
-            // The last bit's low runs into the ~10 ms gap before the repeat.
-            data->space((one ? 340 : 660) + (bit == 0 ? 10000 : 0));
-          }
-          call.set_send_times(12);
-          call.perform();
-          ESP_LOGD("minka", "Sent 0x%04X", code);
+          auto send = [](int frame, int times) {
+            auto call = id(minka_tx).transmit();
+            auto *data = call.get_data();
+            data->set_carrier_frequency(0);
+            for (int bit = 12; bit >= 0; bit--) {
+              bool one = (frame >> bit) & 1;
+              data->mark(one ? 640 : 320);
+              // The last bit's low runs into the ~10 ms gap before the repeat.
+              data->space((one ? 340 : 660) + (bit == 0 ? 10000 : 0));
+            }
+            call.set_send_times(times);
+            call.perform();
+          };
+          send(code, frames);
+          send(code & ~0x3F, 3);
+          ESP_LOGD("minka", "Sent 0x%04X x%d", code, frames);
