@@ -80,9 +80,11 @@ The configs match on the first 7 bits, which works either way.
 Light On and Light Off were confirmed on 2026-12-11, both tapped and held.
 A held button keeps repeating the same code, and release sends `0x0FE0`.
 Dimming has no code of its own: the fan's receiver times how long a code
-keeps arriving. A short tap turns the light fully on or off, so the firmware
-exposes a plain on/off light and sends 12 frames (~120 ms), about as long as
-a tap.
+keeps arriving. A tap on Light On turns the light on at its last brightness
+and a tap on Light Off turns it off; holding Light On brightens and holding
+Light Off dims. The firmware exposes a plain on/off light and sends 12
+frames (~120 ms), about as long as a tap, so HA's on keeps whatever
+brightness was last set at the wall.
 
 ## How the firmware behaves
 
