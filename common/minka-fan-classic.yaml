@@ -68,6 +68,7 @@ output:
           then:
             - script.execute:
                 id: minka_send
+                release: !lambda return (${address} << 6);
                 code: !lambda return (${address} << 6) | 0x01;
 
 light:
@@ -83,6 +84,7 @@ button:
     on_press:
       - script.execute:
           id: minka_send
+          release: !lambda return (${address} << 6);
           code: !lambda return (${address} << 6) | 0x04;
 
   # Holding Light at the wall cycles brightness (up to full, down to dim,
@@ -99,6 +101,7 @@ button:
           }
       - script.execute:
           id: minka_send_frames
+          release: !lambda return (${address} << 6);
           code: !lambda return (${address} << 6) | 0x01;
           frames: !lambda return 44;
 
@@ -135,6 +138,7 @@ script:
           then:
             - script.execute:
                 id: minka_send
+                release: !lambda return (${address} << 6);
                 code: !lambda return id(${fan_id}_fan_code);
 
   # A wall press: remember it, update HA's state to match (which then has
@@ -161,7 +165,7 @@ script:
               id(${fan_id}).turn_off().perform();
               id(${fan_id}_wall).trigger("off");
               break;
-            case 0x01: id(${fan_id}_light_press).execute(code); break;
+            case 0x01: id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms)); break;
             case 0x04: id(${fan_id}_wall).trigger("reverse"); break;
             default: ESP_LOGW("minka", "${fan_name}: unknown command 0x%02X", code & 0x3F);
           }
@@ -171,13 +175,20 @@ script:
   # press began it's a hold. (The radio's decoder updates minka_last_code
   # and minka_last_ms on every frame, release frames included.)
   - id: ${fan_id}_light_press
-    mode: restart
+    # parallel, not restart: a second tap within 0.6 s mustn't cancel the
+    # first one's state update.
+    mode: parallel
     parameters:
       code: int
+      start: int
     then:
       - delay: 600ms
       - lambda: |-
-          if (id(minka_last_code) == code && millis() - id(minka_last_ms) < 150) {
+          // Still the latest press and its code still arriving: a hold. A
+          // newer press (minka_press_ms moved on) means this one has ended.
+          bool held = (uint32_t) start == id(minka_press_ms) &&
+                      id(minka_last_code) == code && millis() - id(minka_last_ms) < 150;
+          if (held) {
             id(${fan_id}_wall).trigger("light_hold");
             return;
           }

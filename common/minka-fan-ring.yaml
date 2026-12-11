@@ -71,6 +71,7 @@ output:
           then:
             - script.execute:
                 id: minka_send
+                release: !lambda return (${address} << 6) | 0x20;
                 code: !lambda |-
                   return (${address} << 6) | (id(${fan_id}_light_on) ? 0x25 : 0x29);  // Light On : Light Off
 
@@ -87,6 +88,7 @@ button:
     on_press:
       - script.execute:
           id: minka_send
+          release: !lambda return (${address} << 6) | 0x20;
           code: !lambda return (${address} << 6) | 0x21;
 
   # Holding Light On at the wall brightens and holding Light Off dims; these
@@ -103,6 +105,7 @@ button:
           }
       - script.execute:
           id: minka_send_frames
+          release: !lambda return (${address} << 6) | 0x20;
           code: !lambda return (${address} << 6) | 0x25;
           frames: !lambda return 44;
   - platform: template
@@ -110,6 +113,7 @@ button:
     on_press:
       - script.execute:
           id: minka_send_frames
+          release: !lambda return (${address} << 6) | 0x20;
           code: !lambda return (${address} << 6) | 0x29;
           frames: !lambda return 44;
 
@@ -148,6 +152,7 @@ script:
           then:
             - script.execute:
                 id: minka_send
+                release: !lambda return (${address} << 6) | 0x20;
                 code: !lambda return id(${fan_id}_fan_code);
 
   # A wall press: remember it, update HA's state to match (which then has
@@ -183,9 +188,12 @@ script:
             // Light Off only turns it off when tapped (held, it dims).
             case 0x25:
               set_light(true);
-              id(${fan_id}_light_press).execute(code);
+              id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms));
               break;
-            case 0x29: id(${fan_id}_light_press).execute(code); break;
+            case 0x29: id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms)); break;
+            // This control's release frame keeps the 0x20 bit (0x0FE0), so
+            // the radio's command-bits-0 filter doesn't catch it.
+            case 0x20: break;
             default: ESP_LOGW("minka", "${fan_name}: unknown command 0x%02X", code & 0x3F);
           }
 
@@ -194,13 +202,19 @@ script:
   # dim). (The radio's decoder updates minka_last_code and minka_last_ms on
   # every frame, release frames included.)
   - id: ${fan_id}_light_press
-    mode: restart
+    # parallel, not restart: a second tap within 0.6 s mustn't cancel the
+    # first one's state update.
+    mode: parallel
     parameters:
       code: int
+      start: int
     then:
       - delay: 600ms
       - lambda: |-
-          bool held = id(minka_last_code) == code && millis() - id(minka_last_ms) < 150;
+          // Still the latest press and its code still arriving: a hold. A
+          // newer press (minka_press_ms moved on) means this one has ended.
+          bool held = (uint32_t) start == id(minka_press_ms) &&
+                      id(minka_last_code) == code && millis() - id(minka_last_ms) < 150;
           bool up = (code & 0x3F) == 0x25;
           if (!up && !held) {
             id(${fan_id}_light_on) = false;

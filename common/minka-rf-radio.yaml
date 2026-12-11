@@ -21,6 +21,10 @@ globals:
   - id: minka_last_ms
     type: uint32_t
     initial_value: '0'
+  # When the last new press (not a repeat or release frame) began.
+  - id: minka_press_ms
+    type: uint32_t
+    initial_value: '0'
 
 spi:
   clk_pin: ${spi_clk_pin}
@@ -78,6 +82,7 @@ remote_receiver:
           // Command bits all 0 is the frame a control sends on release.
           if (repeat || (code & 0x3F) == 0)
             return;
+          id(minka_press_ms) = now;
           ESP_LOGD("minka", "Heard 0x%04X (address 0x%02X, command 0x%02X)", code, code >> 6, code & 0x3F);
           id(minka_dispatch).execute(code);
 
@@ -85,15 +90,20 @@ script:
   # Sends one 13-bit frame, repeated like a short button press. Each fan
   # package decides what to send; a wall press updates that fan's remembered
   # state first, so syncing HA from it sends nothing back.
+  # release is the fan's release frame: the address with the command bits 0
+  # on the older controls, but the ring control keeps its 0x20 bit
+  # (0x0FE0), so each fan package passes its own.
   - id: minka_send
     mode: queued
     parameters:
       code: int
+      release: int
     then:
       - script.execute:
           id: minka_send_frames
           code: !lambda return code;
           frames: !lambda return 12;
+          release: !lambda return release;
 
   # Sends a frame <frames> times (~23 ms each), as if the button were held
   # that long, then the release frame (command bits 0) a wall control sends
@@ -104,6 +114,7 @@ script:
     parameters:
       code: int
       frames: int
+      release: int
     then:
       - lambda: |-
           auto send = [](int frame, int times) {
@@ -120,5 +131,5 @@ script:
             call.perform();
           };
           send(code, frames);
-          send(code & ~0x3F, 3);
+          send(release, 3);
           ESP_LOGD("minka", "Sent 0x%04X x%d", code, frames);
