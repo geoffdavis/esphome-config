@@ -77,8 +77,11 @@ The configs match on the first 7 bits, which works either way.
 | Light On | `0111111 100101` | `0x0FE5` |
 | Light Off | `0111111 101001` | `0x0FE9` |
 
-Light On was heard as a single frame (the others, 4–17 each). Confirm it at
-bring-up: press Light On at the wall and check the `minka` log line.
+Light On and Light Off were confirmed on 2026-12-11, both tapped and held.
+A held button keeps repeating the same code, and release sends `0x0FE0`.
+Dimming has no code of its own: the fan's receiver times how long a code
+keeps arriving. The firmware sends 12 frames (~120 ms), about as long as a
+short tap.
 
 ## How the firmware behaves
 

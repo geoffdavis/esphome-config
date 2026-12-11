@@ -15,8 +15,8 @@
 # Same 13-bit framing as the older controls, but the commands aren't one bit
 # per button (Off is High|Low), and the 8th bit is always set, so this may
 # really be an 8-bit address from its two DIP banks. Matching on the first 7
-# bits works either way. Light On was captured as a single frame:
-# docs/minka-aire-rf.md says how to confirm it.
+# bits works either way. Light On/Off are the light's up/down buttons:
+# holding one repeats the same code (docs/minka-aire-rf.md).
 #
 # The fan never reports back: HA's state is whatever it last sent or heard.
 # The remembered fan code and light state below are what was last sent or
