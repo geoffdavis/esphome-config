@@ -34,6 +34,12 @@ globals:
   - id: ${fan_id}_light_restored
     type: bool
     initial_value: 'false'
+  # Bumped by every light command (HA or wall), so a wall Light Off whose
+  # update is still waiting on tap/hold detection can tell it's been
+  # overtaken and drop it.
+  - id: ${fan_id}_light_seq
+    type: int
+    initial_value: '0'
 
 fan:
   - platform: template
@@ -67,6 +73,7 @@ output:
               if (state == id(${fan_id}_light_on))
                 return false;
               id(${fan_id}_light_on) = state;
+              id(${fan_id}_light_seq)++;
               return true;
           then:
             - script.execute:
@@ -188,9 +195,11 @@ script:
             // Light Off only turns it off when tapped (held, it dims).
             case 0x25:
               set_light(true);
-              id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms));
+              id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms), ++id(${fan_id}_light_seq));
               break;
-            case 0x29: id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms)); break;
+            case 0x29:
+              id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms), ++id(${fan_id}_light_seq));
+              break;
             // This control's release frame keeps the 0x20 bit (0x0FE0), so
             // the radio's command-bits-0 filter doesn't catch it.
             case 0x20: break;
@@ -208,6 +217,7 @@ script:
     parameters:
       code: int
       start: int
+      seq: int
     then:
       - delay: 600ms
       - lambda: |-
@@ -216,7 +226,8 @@ script:
           bool held = (uint32_t) start == id(minka_press_ms) &&
                       id(minka_last_code) == code && millis() - id(minka_last_ms) < 150;
           bool up = (code & 0x3F) == 0x25;
-          if (!up && !held) {
+          // A tapped Off applies only if no light command has come since.
+          if (!up && !held && seq == id(${fan_id}_light_seq)) {
             id(${fan_id}_light_on) = false;
             id(${fan_id}_light).turn_off().perform();
           }
