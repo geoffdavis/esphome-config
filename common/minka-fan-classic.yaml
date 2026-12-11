@@ -31,6 +31,22 @@ globals:
   - id: ${fan_id}_light_restored
     type: bool
     initial_value: 'false'
+  # Wall light presses still waiting on tap/hold detection (0.6 s).
+  - id: ${fan_id}_light_pending
+    type: int
+    initial_value: '0'
+  # Set while the node itself updates the light entity to match a wall
+  # press, so the output's write_action doesn't take that for an HA command.
+  - id: ${fan_id}_light_sync
+    type: bool
+    initial_value: 'false'
+  # An HA light command (0 off, 1 on) that came in while a wall press was
+  # pending, applied once it's classified; -1 for none. Until then it isn't
+  # known whether the wall press toggled the light, so a toggle can't be
+  # sent safely.
+  - id: ${fan_id}_light_want
+    type: int
+    initial_value: '-1'
 
 fan:
   - platform: template
@@ -58,6 +74,12 @@ output:
               if (!id(${fan_id}_light_restored)) {
                 id(${fan_id}_light_restored) = true;
                 id(${fan_id}_light_on) = state;
+                return false;
+              }
+              if (id(${fan_id}_light_sync))
+                return false;
+              if (id(${fan_id}_light_pending) > 0) {
+                id(${fan_id}_light_want) = state;
                 return false;
               }
               // ESPHome writes the output even when the state didn't change.
@@ -97,7 +119,9 @@ button:
       - lambda: |-
           if (!id(${fan_id}_light_on)) {
             id(${fan_id}_light_on) = true;
+            id(${fan_id}_light_sync) = true;
             id(${fan_id}_light).turn_on().perform();
+            id(${fan_id}_light_sync) = false;
           }
       - script.execute:
           id: minka_send_frames
@@ -165,24 +189,19 @@ script:
               id(${fan_id}).turn_off().perform();
               id(${fan_id}_wall).trigger("off");
               break;
-            case 0x01: {
-              // Assume a tap and toggle now, so an HA command in the next
-              // 0.6 s sees the light's real state; _light_press undoes it if
-              // the press turns out to be a hold.
-              bool on = !id(${fan_id}_light_on);
-              id(${fan_id}_light_on) = on;
-              (on ? id(${fan_id}_light).turn_on() : id(${fan_id}_light).turn_off()).perform();
+            case 0x01:
+              id(${fan_id}_light_pending)++;
               id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms)[code >> 6]);
               break;
-            }
             case 0x04: id(${fan_id}_wall).trigger("reverse"); break;
             default: ESP_LOGW("minka", "${fan_name}: unknown command 0x%02X", code & 0x3F);
           }
 
   # Light at the wall: a tap toggles, a hold only changes brightness. A tap
   # is ~15 frames (~0.3 s), so if the code is still arriving 0.6 s after the
-  # press began it's a hold, and the toggle _rx applied is undone. Toggles
-  # commute, so any HA toggle sent in between stays right. (The radio's
+  # press began it's a hold. HA commands in the meantime wait in
+  # _light_want and are applied here, once it's known whether the wall press
+  # toggled the light. (The radio's
   # decoder updates this address's minka_last_code and minka_last_ms on every
   # frame, release frames included.)
   - id: ${fan_id}_light_press
@@ -201,11 +220,20 @@ script:
           int addr = code >> 6;
           bool held = (uint32_t) start == id(minka_press_ms)[addr] &&
                       id(minka_last_code)[addr] == code && millis() - id(minka_last_ms)[addr] < 150;
-          if (!held) {
-            id(${fan_id}_wall).trigger("light");
-            return;
+          id(${fan_id}_light_pending)--;
+          if (!held)
+            id(${fan_id}_light_on) = !id(${fan_id}_light_on);
+          bool send = false;
+          if (id(${fan_id}_light_pending) == 0 && id(${fan_id}_light_want) >= 0) {
+            bool want = id(${fan_id}_light_want) == 1;
+            id(${fan_id}_light_want) = -1;
+            send = want != id(${fan_id}_light_on);
+            id(${fan_id}_light_on) = want;
           }
-          bool on = !id(${fan_id}_light_on);
-          id(${fan_id}_light_on) = on;
+          bool on = id(${fan_id}_light_on);
+          id(${fan_id}_light_sync) = true;
           (on ? id(${fan_id}_light).turn_on() : id(${fan_id}_light).turn_off()).perform();
-          id(${fan_id}_wall).trigger("light_hold");
+          id(${fan_id}_light_sync) = false;
+          if (send)
+            id(minka_send).execute((${address} << 6) | 0x01, (${address} << 6));
+          id(${fan_id}_wall).trigger(held ? "light_hold" : "light");
