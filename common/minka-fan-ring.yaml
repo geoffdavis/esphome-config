@@ -1,0 +1,280 @@
+---
+# One Minka Aire ceiling fan on the newer ring-style wall control (fan speeds
+# in a ring, Reverse, separate Light On and Light Off). Needs
+# common/minka-rf-radio.yaml. Include once per fan:
+#
+#   west_fan: !include
+#     file: common/minka-fan-ring.yaml
+#     vars:
+#       fan_id: west_fan     # id prefix
+#       fan_name: West Bedroom
+#       address: "0b01111111" # 8-bit address: the DIP switches, 8 first
+#
+# and call <fan_id>_rx from the device's minka_dispatch script.
+#
+# Same 13-bit framing as the older controls, but split 8 + 5: an 8-bit
+# address from the control's 8 DIP switches (UC9040T; frame order is switch
+# 8 first, on = 1, so switches 11111110 send 01111111) and a 5-bit command
+# that isn't one bit per button (Off is High|Low). Release is command 0.
+# Light On/Off are the light's up/down buttons:
+# holding one repeats the same code, which brightens or dims; the Brighten
+# and Dim buttons below send a held code (docs/minka-aire-rf.md).
+#
+# The fan never reports back: HA's state is whatever it last sent or heard.
+# The remembered fan code and light state below are what was last sent or
+# heard; a command is sent only when it differs, so a wall press (which sets
+# them first) isn't echoed back.
+
+globals:
+  - id: ${fan_id}_fan_code
+    type: int
+    initial_value: '-1'
+  - id: ${fan_id}_light_on
+    type: bool
+    initial_value: 'false'
+  - id: ${fan_id}_light_restored
+    type: bool
+    initial_value: 'false'
+  # Bumped by every light command (HA or wall), so a wall Light Off whose
+  # update is still waiting on tap/hold detection can tell it's been
+  # overtaken and drop it.
+  - id: ${fan_id}_light_seq
+    type: int
+    initial_value: '0'
+  # Wall light presses still waiting on tap/hold detection (0.6 s).
+  - id: ${fan_id}_light_pending
+    type: int
+    initial_value: '0'
+
+fan:
+  - platform: template
+    id: ${fan_id}
+    name: ${fan_name} Fan
+    speed_count: 3
+    restore_mode: NO_RESTORE
+    on_turn_on:
+      - script.execute: ${fan_id}_send_state
+    on_turn_off:
+      - script.execute: ${fan_id}_send_state
+    on_speed_set:
+      - script.execute: ${fan_id}_send_state
+
+output:
+  - platform: template
+    id: ${fan_id}_light_output
+    type: binary
+    write_action:
+      - if:
+          condition:
+            lambda: |-
+              // The first write is always LightState::setup() applying the
+              // restored state at boot, not a command: remember it, send nothing.
+              if (!id(${fan_id}_light_restored)) {
+                id(${fan_id}_light_restored) = true;
+                id(${fan_id}_light_on) = state;
+                return false;
+              }
+              // ESPHome writes the output even when the state didn't change.
+              // While a wall press is pending, its state is provisional, so
+              // send anyway: Light On/Off are explicit, repeating is safe.
+              if (state == id(${fan_id}_light_on) && id(${fan_id}_light_pending) == 0)
+                return false;
+              id(${fan_id}_light_on) = state;
+              id(${fan_id}_light_seq)++;
+              return true;
+          then:
+            - script.execute:
+                id: minka_send
+                release: !lambda return (${address} << 5);
+                code: !lambda |-
+                  return (${address} << 5) | (id(${fan_id}_light_on) ? 0x05 : 0x09);  // Light On : Light Off
+
+light:
+  - platform: binary
+    id: ${fan_id}_light
+    name: ${fan_name} Fan Light
+    output: ${fan_id}_light_output
+    restore_mode: RESTORE_DEFAULT_OFF
+
+button:
+  - platform: template
+    name: ${fan_name} Fan Reverse
+    on_press:
+      - script.execute:
+          id: minka_send
+          release: !lambda return (${address} << 5);
+          code: !lambda return (${address} << 5) | 0x01;
+
+  # Sends the fan's speed and light as HA shows them even if nothing changed, to bring
+  # a fan that's out of step back in line.
+  - platform: template
+    name: ${fan_name} Fan Resend
+    on_press:
+      - lambda: |-
+          static const int speeds[] = {0x0A, 0x02, 0x04, 0x08};  // off, low, medium, high
+          int speed = id(${fan_id}).state ? id(${fan_id}).speed : 0;
+          int code = (${address} << 5) | speeds[speed < 0 || speed > 3 ? 0 : speed];
+          id(${fan_id}_fan_code) = code;
+          id(minka_send).execute(code, ${address} << 5);
+          // Light On/Off are explicit, so the light can be resent too.
+          id(minka_send).execute((${address} << 5) | (id(${fan_id}_light_on) ? 0x05 : 0x09), ${address} << 5);
+
+  # Holding Light On at the wall brightens and holding Light Off dims; these
+  # hold the code for ~1 s (44 frames). The fan never reports brightness, so
+  # these step it rather than set it. Brighten also turns the light on.
+  - platform: template
+    name: ${fan_name} Fan Light Brighten
+    on_press:
+      - lambda: |-
+          // A light command: a wall Light Off still waiting on tap/hold
+          // detection must not turn it back off afterwards.
+          id(${fan_id}_light_seq)++;
+          if (!id(${fan_id}_light_on)) {
+            // Mark it on first, so the light entity's write sends nothing.
+            id(${fan_id}_light_on) = true;
+            // Show it in HA without an output write (LightState::perform()
+            // defers the write to loop(), where it would look like an HA command).
+            id(${fan_id}_light)->remote_values.set_state(true);
+            id(${fan_id}_light)->current_values = id(${fan_id}_light)->remote_values;
+            id(${fan_id}_light)->publish_state();
+          }
+      - script.execute:
+          id: minka_send_frames
+          release: !lambda return (${address} << 5);
+          code: !lambda return (${address} << 5) | 0x05;
+          frames: !lambda return 44;
+  - platform: template
+    name: ${fan_name} Fan Light Dim
+    on_press:
+      - script.execute:
+          id: minka_send_frames
+          release: !lambda return (${address} << 5);
+          code: !lambda return (${address} << 5) | 0x09;
+          frames: !lambda return 44;
+
+event:
+  - platform: template
+    id: ${fan_id}_wall
+    name: ${fan_name} Fan Wall Control
+    event_types:
+      - high
+      - medium
+      - low
+      - "off"
+      - reverse
+      - light_on
+      - light_off
+      - light_brighten
+      - light_dim
+
+script:
+  # Turning on at a speed fires on_turn_on and on_speed_set together; the
+  # restart plus delay sends once.
+  - id: ${fan_id}_send_state
+    mode: restart
+    then:
+      - delay: 50ms
+      - if:
+          condition:
+            lambda: |-
+              static const int speeds[] = {0x0A, 0x02, 0x04, 0x08};  // off, low, medium, high
+              int speed = id(${fan_id}).state ? id(${fan_id}).speed : 0;
+              int code = (${address} << 5) | speeds[speed < 0 || speed > 3 ? 0 : speed];
+              if (code == id(${fan_id}_fan_code))
+                return false;
+              id(${fan_id}_fan_code) = code;
+              return true;
+          then:
+            - script.execute:
+                id: minka_send
+                release: !lambda return (${address} << 5);
+                code: !lambda return id(${fan_id}_fan_code);
+
+  # A wall press: remember it, update HA's state to match (which then has
+  # nothing to send), and fire the event.
+  - id: ${fan_id}_rx
+    parameters:
+      code: int
+    then:
+      - lambda: |-
+          if ((code >> 5) != ${address})
+            return;
+          auto set_speed = [code](int speed) {
+            id(${fan_id}_fan_code) = code;
+            auto call = id(${fan_id}).turn_on();
+            call.set_speed(speed);
+            call.perform();
+          };
+          auto set_light = [](bool on) {
+            id(${fan_id}_light_on) = on;
+            // Show it in HA without an output write (LightState::perform()
+            // defers the write to loop(), where it would look like an HA command).
+            id(${fan_id}_light)->remote_values.set_state(on);
+            id(${fan_id}_light)->current_values = id(${fan_id}_light)->remote_values;
+            id(${fan_id}_light)->publish_state();
+          };
+          switch (code & 0x1F) {
+            case 0x08: set_speed(3); id(${fan_id}_wall).trigger("high"); break;
+            case 0x04: set_speed(2); id(${fan_id}_wall).trigger("medium"); break;
+            case 0x02: set_speed(1); id(${fan_id}_wall).trigger("low"); break;
+            case 0x0A:
+              id(${fan_id}_fan_code) = code;
+              id(${fan_id}).turn_off().perform();
+              id(${fan_id}_wall).trigger("off");
+              break;
+            case 0x01: id(${fan_id}_wall).trigger("reverse"); break;
+            // Light On turns it on whether tapped or held, so update now;
+            // Light Off only turns it off when tapped (held, it dims).
+            // Both apply at once, assuming a tap, so an HA command in the
+            // next 0.6 s sees the light's real state. Light On turns it on
+            // tapped or held; a held Light Off only dims, so _light_press
+            // puts back the state it had before (was_on) if it was a hold.
+            case 0x05:
+            case 0x09: {
+              bool was_on = id(${fan_id}_light_on);
+              id(${fan_id}_light_pending)++;
+              set_light((code & 0x1F) == 0x05);
+              id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms)[code >> 5], ++id(${fan_id}_light_seq), was_on);
+              break;
+            }
+            // Release (0x0FE0). The radio's filter only knows the older
+            // controls' 7 + 6 split, so this control's release gets here.
+            case 0x00: break;
+            default: ESP_LOGW("minka", "${fan_name}: unknown command 0x%02X", code & 0x1F);
+          }
+
+  # Light On/Off at the wall: a tap is ~15 frames (~0.3 s), so if the code
+  # is still arriving 0.6 s after the press began it's a hold (brighten or
+  # dim). (The radio's decoder updates this address's minka_last_code and
+  # minka_last_ms on every frame, release frames included.)
+  - id: ${fan_id}_light_press
+    # parallel, not restart: a second tap within 0.6 s mustn't cancel the
+    # first one's state update.
+    mode: parallel
+    parameters:
+      code: int
+      start: int
+      seq: int
+      was_on: bool
+    then:
+      - delay: 600ms
+      - lambda: |-
+          // Still the latest press and its code still arriving: a hold. A
+          // newer press on this address (minka_press_ms moved on) means this
+          // one has ended.
+          int addr = code >> 5;
+          bool held = (uint32_t) start == id(minka_press_ms)[addr] &&
+                      id(minka_last_code)[addr] == code && millis() - id(minka_last_ms)[addr] < 150;
+          bool up = (code & 0x1F) == 0x05;
+          id(${fan_id}_light_pending)--;
+          // A held Off dimmed rather than turned off: put back the earlier
+          // state, unless a light command (HA or wall) has come since.
+          if (!up && held && seq == id(${fan_id}_light_seq)) {
+            id(${fan_id}_light_on) = was_on;
+            // Show it in HA without an output write (LightState::perform()
+            // defers the write to loop(), where it would look like an HA command).
+            id(${fan_id}_light)->remote_values.set_state(was_on);
+            id(${fan_id}_light)->current_values = id(${fan_id}_light)->remote_values;
+            id(${fan_id}_light)->publish_state();
+          }
+          id(${fan_id}_wall).trigger(held ? (up ? "light_brighten" : "light_dim") : (up ? "light_on" : "light_off"));

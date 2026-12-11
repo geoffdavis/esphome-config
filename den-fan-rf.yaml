@@ -1,0 +1,53 @@
+---
+# Hardware: ESP32 dev kit with an external Wi-Fi antenna (the Den gets weak
+#   2.4 GHz: the Broadlink RM Pro+ there sees -64 dBm) + CC1101 module
+#   (433 MHz-matched board, 315 MHz SMA antenna). Not built yet: confirm the
+#   board, and add its MAC here, when flashing.
+# Purpose: the Den Minka Aire ceiling fan over RF, and its wall-control presses
+#   back to HA. Codes and capture: docs/minka-aire-rf.md.
+# Wiring (CC1101 -> ESP32): VCC -> 3V3 (never 5 V), GND -> GND, SCK -> GPIO18,
+#   MOSI -> GPIO23, MISO -> GPIO19, CSN -> GPIO5, GDO0 -> GPIO26 (TX data),
+#   GDO2 -> GPIO27 (RX data).
+substitutions:
+  name: den-fan-rf
+  friendly_name: Den Fan RF
+  spi_clk_pin: GPIO18
+  spi_mosi_pin: GPIO23
+  spi_miso_pin: GPIO19
+  cc1101_cs_pin: GPIO5
+  cc1101_gdo0_pin: GPIO26
+  cc1101_gdo2_pin: GPIO27
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+# DEBUG logs every frame heard and sent (tag "minka"), for range testing.
+logger:
+  level: DEBUG
+
+packages:
+  wifi: !include common/wifi.yaml
+  ipv6: !include common/ipv6.yaml
+  sensors: !include common/sensors.yaml
+  radio: !include common/minka-rf-radio.yaml
+  den_fan: !include
+    file: common/minka-fan-classic.yaml
+    vars:
+      fan_id: den_fan
+      fan_name: Den
+      address: "0b0111110"
+
+script:
+  - id: minka_dispatch
+    parameters:
+      code: int
+    then:
+      - script.execute:
+          id: den_fan_rx
+          code: !lambda return code;
