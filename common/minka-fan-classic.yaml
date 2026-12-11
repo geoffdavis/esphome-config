@@ -35,11 +35,6 @@ globals:
   - id: ${fan_id}_light_pending
     type: int
     initial_value: '0'
-  # Set while the node itself updates the light entity to match a wall
-  # press, so the output's write_action doesn't take that for an HA command.
-  - id: ${fan_id}_light_sync
-    type: bool
-    initial_value: 'false'
   # An HA light command (0 off, 1 on) that came in while a wall press was
   # pending, applied once it's classified; -1 for none. Until then it isn't
   # known whether the wall press toggled the light, so a toggle can't be
@@ -76,8 +71,6 @@ output:
                 id(${fan_id}_light_on) = state;
                 return false;
               }
-              if (id(${fan_id}_light_sync))
-                return false;
               if (id(${fan_id}_light_pending) > 0) {
                 id(${fan_id}_light_want) = state;
                 return false;
@@ -119,9 +112,11 @@ button:
       - lambda: |-
           if (!id(${fan_id}_light_on)) {
             id(${fan_id}_light_on) = true;
-            id(${fan_id}_light_sync) = true;
-            id(${fan_id}_light).turn_on().perform();
-            id(${fan_id}_light_sync) = false;
+            // Show it in HA without an output write (LightState::perform()
+            // defers the write to loop(), where it would look like an HA command).
+            id(${fan_id}_light)->remote_values.set_state(true);
+            id(${fan_id}_light)->current_values = id(${fan_id}_light)->remote_values;
+            id(${fan_id}_light)->publish_state();
           }
       - script.execute:
           id: minka_send_frames
@@ -231,9 +226,11 @@ script:
             id(${fan_id}_light_on) = want;
           }
           bool on = id(${fan_id}_light_on);
-          id(${fan_id}_light_sync) = true;
-          (on ? id(${fan_id}_light).turn_on() : id(${fan_id}_light).turn_off()).perform();
-          id(${fan_id}_light_sync) = false;
+          // Show it in HA without an output write (LightState::perform()
+          // defers the write to loop(), where it would look like an HA command).
+          id(${fan_id}_light)->remote_values.set_state(on);
+          id(${fan_id}_light)->current_values = id(${fan_id}_light)->remote_values;
+          id(${fan_id}_light)->publish_state();
           if (send)
             id(minka_send).execute((${address} << 6) | 0x01, (${address} << 6));
           id(${fan_id}_wall).trigger(held ? "light_hold" : "light");

@@ -45,11 +45,6 @@ globals:
   - id: ${fan_id}_light_pending
     type: int
     initial_value: '0'
-  # Set while the node itself updates the light entity to match a wall
-  # press, so the output's write_action doesn't take that for an HA command.
-  - id: ${fan_id}_light_sync
-    type: bool
-    initial_value: 'false'
 
 fan:
   - platform: template
@@ -79,8 +74,6 @@ output:
                 id(${fan_id}_light_on) = state;
                 return false;
               }
-              if (id(${fan_id}_light_sync))
-                return false;
               // ESPHome writes the output even when the state didn't change.
               // While a wall press is pending, its state is provisional, so
               // send anyway: Light On/Off are explicit, repeating is safe.
@@ -125,9 +118,11 @@ button:
           if (!id(${fan_id}_light_on)) {
             // Mark it on first, so the light entity's write sends nothing.
             id(${fan_id}_light_on) = true;
-            id(${fan_id}_light_sync) = true;
-            id(${fan_id}_light).turn_on().perform();
-            id(${fan_id}_light_sync) = false;
+            // Show it in HA without an output write (LightState::perform()
+            // defers the write to loop(), where it would look like an HA command).
+            id(${fan_id}_light)->remote_values.set_state(true);
+            id(${fan_id}_light)->current_values = id(${fan_id}_light)->remote_values;
+            id(${fan_id}_light)->publish_state();
           }
       - script.execute:
           id: minka_send_frames
@@ -198,9 +193,11 @@ script:
           };
           auto set_light = [](bool on) {
             id(${fan_id}_light_on) = on;
-            id(${fan_id}_light_sync) = true;
-            (on ? id(${fan_id}_light).turn_on() : id(${fan_id}_light).turn_off()).perform();
-            id(${fan_id}_light_sync) = false;
+            // Show it in HA without an output write (LightState::perform()
+            // defers the write to loop(), where it would look like an HA command).
+            id(${fan_id}_light)->remote_values.set_state(on);
+            id(${fan_id}_light)->current_values = id(${fan_id}_light)->remote_values;
+            id(${fan_id}_light)->publish_state();
           };
           switch (code & 0x1F) {
             case 0x08: set_speed(3); id(${fan_id}_wall).trigger("high"); break;
@@ -260,8 +257,10 @@ script:
           // state, unless a light command (HA or wall) has come since.
           if (!up && held && seq == id(${fan_id}_light_seq)) {
             id(${fan_id}_light_on) = was_on;
-            id(${fan_id}_light_sync) = true;
-            (was_on ? id(${fan_id}_light).turn_on() : id(${fan_id}_light).turn_off()).perform();
-            id(${fan_id}_light_sync) = false;
+            // Show it in HA without an output write (LightState::perform()
+            // defers the write to loop(), where it would look like an HA command).
+            id(${fan_id}_light)->remote_values.set_state(was_on);
+            id(${fan_id}_light)->current_values = id(${fan_id}_light)->remote_values;
+            id(${fan_id}_light)->publish_state();
           }
           id(${fan_id}_wall).trigger(held ? (up ? "light_brighten" : "light_dim") : (up ? "light_on" : "light_off"));
