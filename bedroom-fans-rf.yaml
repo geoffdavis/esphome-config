@@ -47,7 +47,7 @@ packages:
     vars:
       fan_id: west_fan
       fan_name: West Bedroom
-      address: "0b0111111"
+      address: "0b01111111"
 
 script:
   - id: minka_dispatch

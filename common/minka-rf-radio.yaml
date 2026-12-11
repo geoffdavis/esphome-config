@@ -14,16 +14,17 @@
 # open-drain pin modes and extra drive/release steps around each send.)
 
 globals:
-  # Per 7-bit address (code >> 6), so two wall controls heard at once can't
+  # Per code >> 5 (the ring control's 8-bit address; an older control's
+  # 7-bit address plus its High bit), so two wall controls heard at once can't
   # split each other's presses: the last frame heard and when (a held button
   # repeats its frame), and when the last new press (not a repeat or release
   # frame) began.
   - id: minka_last_code
-    type: std::array<int, 128>
+    type: std::array<int, 256>
   - id: minka_last_ms
-    type: std::array<uint32_t, 128>
+    type: std::array<uint32_t, 256>
   - id: minka_press_ms
-    type: std::array<uint32_t, 128>
+    type: std::array<uint32_t, 256>
 
 spi:
   clk_pin: ${spi_clk_pin}
@@ -75,24 +76,26 @@ remote_receiver:
           if (marks != 13)
             return;
           uint32_t now = millis();
-          int addr = code >> 6;
+          int addr = code >> 5;
           bool repeat = code == id(minka_last_code)[addr] && now - id(minka_last_ms)[addr] < 500;
           id(minka_last_code)[addr] = code;
           id(minka_last_ms)[addr] = now;
-          // Command bits all 0 is the frame a control sends on release.
+          // Command 0 is the frame a control sends on release. This checks
+          // the older controls' 6 command bits; the ring control's release
+          // (5 bits) gets through and its package ignores it.
           if (repeat || (code & 0x3F) == 0)
             return;
           id(minka_press_ms)[addr] = now;
-          ESP_LOGD("minka", "Heard 0x%04X (address 0x%02X, command 0x%02X)", code, code >> 6, code & 0x3F);
+          ESP_LOGD("minka", "Heard 0x%04X", code);
           id(minka_dispatch).execute(code);
 
 script:
   # Sends one 13-bit frame, repeated like a short button press. Each fan
   # package decides what to send; a wall press updates that fan's remembered
   # state first, so syncing HA from it sends nothing back.
-  # release is the fan's release frame: the address with the command bits 0
-  # on the older controls, but the ring control keeps its 0x20 bit
-  # (0x0FE0), so each fan package passes its own.
+  # release is the fan's release frame, the address with command 0. The
+  # older controls split 7 + 6 and the ring control 8 + 5, so each fan
+  # package passes its own.
   - id: minka_send
     mode: queued
     parameters:

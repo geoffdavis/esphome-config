@@ -31,12 +31,11 @@ nix run nixpkgs#rtl_433 -- -f 303.9M -s 1024k -A -S unknown
 - Fixed codes (no rolling code), so replaying them works.
 - Frame = 7-bit address (the DIP switches in the control and the fan's
   receiver) + 6-bit command. Each room has its own address.
-- The older controls have 4 DIP switches. Den's are all on (checked
-  2026-12-11), giving `0111110`, so "on" is probably 1 and the four
-  switches are four of bits 1–5 (bit 0 is the leftmost). East (`0111010`)
-  differs only in bit 4, so it likely has one switch off. Which switch is
-  which bit isn't mapped; the firmware takes the address as heard, so
-  it doesn't need to be.
+- The older controls (Den, East: UC-9051) have 4 DIP switches. Den reads
+  `1111` → `0111110`, East `1101` → `0111010` (checked 2026-12-11). Both
+  fit switches 1–4 = frame bits 2–5 in order, on = 1, with `01` before them
+  and `0` after; that's from two settings, not a full mapping. The firmware
+  takes the address as heard, so it doesn't depend on it.
 
 A Broadlink RM Pro+ can't do these: it's 315/433 MHz only, and its sweep
 finds the signal but never learns a code.
@@ -70,21 +69,22 @@ Same commands as the Den; the address differs in one bit.
 On both older controls a tap on Light toggles it; holding Light cycles the
 brightness up to full, down to dim and back up, for as long as it's held.
 
-### West Bedroom — ring control, first 7 bits `0111111`
+### West Bedroom — ring control (UC9040T), address `01111111`
 
-The 8th bit is always 1 and the commands aren't one bit per button, so this
-control may use an 8-bit address (it has two DIP banks) and a 5-bit command.
-The configs match on the first 7 bits, which works either way.
+An 8-bit address from 8 DIP switches, then a 5-bit command (not one bit per
+button). The switches read `11111110` (1–8, checked 2026-12-11) and the
+frame sends them 8 first, on = 1, so the address is `01111111`. Release is
+command 0 (`0x0FE0`).
 
 | Button | Frame | Hex |
 | --- | --- | --- |
-| Fan High | `0111111 101000` | `0x0FE8` |
-| Fan Medium | `0111111 100100` | `0x0FE4` |
-| Fan Low | `0111111 100010` | `0x0FE2` |
-| Fan Off | `0111111 101010` | `0x0FEA` |
-| Fan Reverse | `0111111 100001` | `0x0FE1` |
-| Light On | `0111111 100101` | `0x0FE5` |
-| Light Off | `0111111 101001` | `0x0FE9` |
+| Fan High | `01111111 01000` | `0x0FE8` |
+| Fan Medium | `01111111 00100` | `0x0FE4` |
+| Fan Low | `01111111 00010` | `0x0FE2` |
+| Fan Off | `01111111 01010` | `0x0FEA` |
+| Fan Reverse | `01111111 00001` | `0x0FE1` |
+| Light On | `01111111 00101` | `0x0FE5` |
+| Light Off | `01111111 01001` | `0x0FE9` |
 
 Light On and Light Off were confirmed on 2026-12-11, both tapped and held.
 A held button keeps repeating the same code, and release sends `0x0FE0`.

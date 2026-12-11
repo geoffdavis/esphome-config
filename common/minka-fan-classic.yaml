@@ -191,7 +191,7 @@ script:
               break;
             case 0x01:
               id(${fan_id}_light_pending)++;
-              id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms)[code >> 6]);
+              id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms)[code >> 5]);
               break;
             case 0x04: id(${fan_id}_wall).trigger("reverse"); break;
             default: ESP_LOGW("minka", "${fan_name}: unknown command 0x%02X", code & 0x3F);
@@ -217,7 +217,7 @@ script:
           // Still the latest press and its code still arriving: a hold. A
           // newer press on this address (minka_press_ms moved on) means this
           // one has ended.
-          int addr = code >> 6;
+          int addr = code >> 5;
           bool held = (uint32_t) start == id(minka_press_ms)[addr] &&
                       id(minka_last_code)[addr] == code && millis() - id(minka_last_ms)[addr] < 150;
           id(${fan_id}_light_pending)--;
