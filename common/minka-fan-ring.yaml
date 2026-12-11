@@ -52,6 +52,12 @@ output:
       - if:
           condition:
             lambda: |-
+              // With HA not connected, this is the restored state being
+              // applied at boot, not a command: remember it, send nothing.
+              if (!api::global_api_server->is_connected()) {
+                id(${fan_id}_light_on) = state;
+                return false;
+              }
               // ESPHome writes the output even when the state didn't change.
               if (state == id(${fan_id}_light_on))
                 return false;

@@ -91,12 +91,6 @@ script:
       code: int
     then:
       - lambda: |-
-          // Restoring the lights' state at boot writes their outputs; keep
-          // those writes off the air.
-          if (millis() < 15000) {
-            ESP_LOGD("minka", "Not sending 0x%04X during boot", code);
-            return;
-          }
           auto call = id(minka_tx).transmit();
           auto *data = call.get_data();
           data->set_carrier_frequency(0);
