@@ -27,6 +27,9 @@ globals:
   - id: ${fan_id}_light_on
     type: bool
     initial_value: 'false'
+  - id: ${fan_id}_light_restored
+    type: bool
+    initial_value: 'false'
 
 fan:
   - platform: template
@@ -49,9 +52,10 @@ output:
       - if:
           condition:
             lambda: |-
-              // With HA not connected, this is the restored state being
-              // applied at boot, not a command: remember it, send nothing.
-              if (!api::global_api_server->is_connected()) {
+              // The first write is always LightState::setup() applying the
+              // restored state at boot, not a command: remember it, send nothing.
+              if (!id(${fan_id}_light_restored)) {
+                id(${fan_id}_light_restored) = true;
                 id(${fan_id}_light_on) = state;
                 return false;
               }

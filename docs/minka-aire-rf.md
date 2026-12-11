@@ -94,9 +94,9 @@ bring-up: press Light On at the wall and check the `minka` log line.
   syncing HA from it isn't echoed back, and other fans' commands are never
   held up. It also means turning on a light HA already shows on sends
   nothing, which matters for the older controls' toggle.
-- **Boot:** a light output written while HA isn't connected (its restored
-  state, applied at boot) is remembered but not sent, so a reboot can't
-  toggle a fan light. Commands from HA go out as soon as they arrive.
+- **Boot:** each light's first output write is its restored state, applied
+  at boot; it's remembered but not sent, so a reboot can't toggle a fan
+  light. Every later command (HA or the device's web UI) goes out.
 - **Sending:** each command goes out 12 times (~150 ms), like a short press.
   One radio frequency (303.75 MHz) serves both control generations; tune it
   if a fan won't respond (below).
