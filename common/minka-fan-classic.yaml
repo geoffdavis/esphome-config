@@ -172,7 +172,7 @@ script:
               bool on = !id(${fan_id}_light_on);
               id(${fan_id}_light_on) = on;
               (on ? id(${fan_id}_light).turn_on() : id(${fan_id}_light).turn_off()).perform();
-              id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms));
+              id(${fan_id}_light_press).execute(code, (int) id(minka_press_ms)[code >> 6]);
               break;
             }
             case 0x04: id(${fan_id}_wall).trigger("reverse"); break;
@@ -182,8 +182,9 @@ script:
   # Light at the wall: a tap toggles, a hold only changes brightness. A tap
   # is ~15 frames (~0.3 s), so if the code is still arriving 0.6 s after the
   # press began it's a hold, and the toggle _rx applied is undone. Toggles
-  # commute, so any HA toggle sent in between stays right. (The radio's decoder updates minka_last_code
-  # and minka_last_ms on every frame, release frames included.)
+  # commute, so any HA toggle sent in between stays right. (The radio's
+  # decoder updates this address's minka_last_code and minka_last_ms on every
+  # frame, release frames included.)
   - id: ${fan_id}_light_press
     # parallel, not restart: a second tap within 0.6 s mustn't cancel the
     # first one's state update.
@@ -195,9 +196,11 @@ script:
       - delay: 600ms
       - lambda: |-
           // Still the latest press and its code still arriving: a hold. A
-          // newer press (minka_press_ms moved on) means this one has ended.
-          bool held = (uint32_t) start == id(minka_press_ms) &&
-                      id(minka_last_code) == code && millis() - id(minka_last_ms) < 150;
+          // newer press on this address (minka_press_ms moved on) means this
+          // one has ended.
+          int addr = code >> 6;
+          bool held = (uint32_t) start == id(minka_press_ms)[addr] &&
+                      id(minka_last_code)[addr] == code && millis() - id(minka_last_ms)[addr] < 150;
           if (!held) {
             id(${fan_id}_wall).trigger("light");
             return;

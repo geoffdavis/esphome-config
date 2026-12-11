@@ -14,17 +14,16 @@
 # open-drain pin modes and extra drive/release steps around each send.)
 
 globals:
-  # Last frame heard and when: a held button repeats its frame every ~12 ms.
+  # Per 7-bit address (code >> 6), so two wall controls heard at once can't
+  # split each other's presses: the last frame heard and when (a held button
+  # repeats its frame), and when the last new press (not a repeat or release
+  # frame) began.
   - id: minka_last_code
-    type: int
-    initial_value: '-1'
+    type: std::array<int, 128>
   - id: minka_last_ms
-    type: uint32_t
-    initial_value: '0'
-  # When the last new press (not a repeat or release frame) began.
+    type: std::array<uint32_t, 128>
   - id: minka_press_ms
-    type: uint32_t
-    initial_value: '0'
+    type: std::array<uint32_t, 128>
 
 spi:
   clk_pin: ${spi_clk_pin}
@@ -76,13 +75,14 @@ remote_receiver:
           if (marks != 13)
             return;
           uint32_t now = millis();
-          bool repeat = code == id(minka_last_code) && now - id(minka_last_ms) < 500;
-          id(minka_last_code) = code;
-          id(minka_last_ms) = now;
+          int addr = code >> 6;
+          bool repeat = code == id(minka_last_code)[addr] && now - id(minka_last_ms)[addr] < 500;
+          id(minka_last_code)[addr] = code;
+          id(minka_last_ms)[addr] = now;
           // Command bits all 0 is the frame a control sends on release.
           if (repeat || (code & 0x3F) == 0)
             return;
-          id(minka_press_ms) = now;
+          id(minka_press_ms)[addr] = now;
           ESP_LOGD("minka", "Heard 0x%04X (address 0x%02X, command 0x%02X)", code, code >> 6, code & 0x3F);
           id(minka_dispatch).execute(code);
 
