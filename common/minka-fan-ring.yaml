@@ -105,6 +105,9 @@ button:
     name: ${fan_name} Fan Light Brighten
     on_press:
       - lambda: |-
+          // A light command: a wall Light Off still waiting on tap/hold
+          // detection must not turn it back off afterwards.
+          id(${fan_id}_light_seq)++;
           if (!id(${fan_id}_light_on)) {
             // Mark it on first, so the light entity's write sends nothing.
             id(${fan_id}_light_on) = true;

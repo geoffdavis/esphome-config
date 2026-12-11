@@ -107,9 +107,10 @@ it; tune the 44 in `common/minka-fan-ring.yaml` at bring-up.
   `<Room> Fan Wall Control` event. Held-button repeats and release frames are
   ignored, except for the light buttons: a light press waits 0.6 s to see
   whether the code is still arriving. A tap toggles (older controls) or turns
-  the light on/off (ring); a hold only changes brightness, so it leaves the
-  light's state alone and fires `light_hold` (older) or `light_brighten` /
-  `light_dim` (ring).
+  the light on/off (ring); a hold only changes brightness and fires
+  `light_hold` (older) or `light_brighten` / `light_dim` (ring). The older
+  controls' toggle is applied in HA at once and undone if the press was a
+  hold, so a hold shows the light flipped for 0.6 s.
 - **Brightness from HA:** `<Room> Fan Light Brightness Step` (Den, East) and
   `West Bedroom Fan Light Brighten` / `Dim` hold the light code for ~1 s.
   The fan never reports brightness, so these step it, and on the older
