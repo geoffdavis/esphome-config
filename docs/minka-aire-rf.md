@@ -88,8 +88,12 @@ bring-up: press Light On at the wall and check the `minka` log line.
   command flips it the wrong way; one press at the wall resyncs.
 - **Wall presses** update the fan and light entities and fire the
   `<Room> Fan Wall Control` event. Held-button repeats and release frames are
-  ignored. For 300 ms after a press the node sends nothing, so updating HA's
-  state doesn't echo the code back.
+  ignored.
+- **Each fan and light remembers what it last sent or heard**, and sends a
+  command only when the new state differs. A wall press sets that first, so
+  syncing HA from it isn't echoed back, and other fans' commands are never
+  held up. It also means turning on a light HA already shows on sends
+  nothing, which matters for the older controls' toggle.
 - **Boot:** nothing is sent for the first 15 s, so restoring the light's
   state can't toggle a fan light.
 - **Sending:** each command goes out 12 times (~150 ms), like a short press.
@@ -98,7 +102,9 @@ bring-up: press Light On at the wall and check the `minka` log line.
 
 ## Bring-up checklist
 
-1. Wire per the header of the device file. The CC1101 is **3.3 V only**.
+1. Wire per the header of the device file: GDO0 carries transmit data and
+   GDO2 received data (the CC1101 docs' recommended two-pin wiring). The
+   CC1101 is **3.3 V only**.
 2. Flash over USB the first time: `esphome run <device>.yaml --device /dev/cu.usbserial-XXXX`.
 3. `esphome logs <device>.yaml` and press each wall button: every press should
    log `Heard 0x....` with the address and command above.

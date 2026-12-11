@@ -5,22 +5,15 @@
 #
 # The device file provides:
 #   substitutions: spi_clk_pin, spi_mosi_pin, spi_miso_pin, cc1101_cs_pin,
-#     cc1101_gdo0_pin
+#     cc1101_gdo0_pin, cc1101_gdo2_pin
 #   script minka_dispatch (parameter code: int), which hands each wall press
 #     to its fans' <fan_id>_rx scripts (common/minka-fan-*.yaml).
 #
-# One data line: the CC1101 in async serial mode outputs received data on
-# GDO0 and takes transmit data on GDO0. cc1101.begin_tx/begin_rx switch the
-# pin's direction around each transmission, so the transmitter, the receiver
-# and the radio all name the same pin. GDO2 stays unconnected.
+# Two data lines, the CC1101 docs' recommended wiring: GDO0 takes transmit
+# data, GDO2 gives received data. (One shared pin works on ESP32 only with
+# open-drain pin modes and extra drive/release steps around each send.)
 
 globals:
-  # Transmitting is held off until this millis(). Wall presses set it a moment
-  # ahead, so updating HA's state from a press doesn't echo the code back.
-  # The initial 15 s keeps state restored at boot from sending anything.
-  - id: minka_rx_hold_until
-    type: uint32_t
-    initial_value: '15000'
   # Last frame heard and when: a held button repeats its frame every ~12 ms.
   - id: minka_last_code
     type: int
@@ -37,9 +30,6 @@ spi:
 cc1101:
   id: minka_radio
   cs_pin: ${cc1101_cs_pin}
-  gdo0_pin:
-    number: ${cc1101_gdo0_pin}
-    allow_other_uses: true
   # Midway between the older controls (≈303.85 MHz: Den, East Bedroom) and the
   # West Bedroom's (≈303.65 MHz); the filter is wide enough to hear both.
   frequency: 303.75MHz
@@ -49,9 +39,7 @@ cc1101:
 
 remote_transmitter:
   id: minka_tx
-  pin:
-    number: ${cc1101_gdo0_pin}
-    allow_other_uses: true
+  pin: ${cc1101_gdo0_pin}
   # The CC1101 does the modulating; the pin just keys it on and off.
   carrier_duty_percent: 100%
   on_transmit:
@@ -61,9 +49,7 @@ remote_transmitter:
 
 remote_receiver:
   id: minka_rx
-  pin:
-    number: ${cc1101_gdo0_pin}
-    allow_other_uses: true
+  pin: ${cc1101_gdo2_pin}
   filter: 100us
   # Frames are ~10 ms apart and the longest gap inside one is ~0.7 ms, so a
   # 4 ms idle hands over one frame at a time.
@@ -96,15 +82,19 @@ remote_receiver:
           id(minka_dispatch).execute(code);
 
 script:
-  # Sends one 13-bit frame, repeated like a short button press.
+  # Sends one 13-bit frame, repeated like a short button press. Each fan
+  # package decides what to send; a wall press updates that fan's remembered
+  # state first, so syncing HA from it sends nothing back.
   - id: minka_send
     mode: queued
     parameters:
       code: int
     then:
       - lambda: |-
-          if (millis() < id(minka_rx_hold_until)) {
-            ESP_LOGD("minka", "Not sending 0x%04X: boot or wall-press hold", code);
+          // Restoring the lights' state at boot writes their outputs; keep
+          // those writes off the air.
+          if (millis() < 15000) {
+            ESP_LOGD("minka", "Not sending 0x%04X during boot", code);
             return;
           }
           auto call = id(minka_tx).transmit();

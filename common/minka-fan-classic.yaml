@@ -14,8 +14,19 @@
 #
 # Frame = address (7 bits) + command (6 bits, one bit per button).
 # The fan never reports back: HA's state is whatever it last sent or heard.
-# The light button only toggles, so a light HA has wrong flips the wrong way;
-# one press at the wall puts HA and the fan back in step.
+# The remembered fan code and light state below are what was last sent or
+# heard. A command is sent only when it differs, so a wall press (which sets
+# them first) isn't echoed, and turning on a light HA already shows on
+# doesn't toggle it off. If HA's light is wrong, one press at the wall
+# resyncs it.
+
+globals:
+  - id: ${fan_id}_fan_code
+    type: int
+    initial_value: '-1'
+  - id: ${fan_id}_light_on
+    type: bool
+    initial_value: 'false'
 
 fan:
   - platform: template
@@ -35,9 +46,18 @@ output:
     id: ${fan_id}_light_output
     type: binary
     write_action:
-      - script.execute:
-          id: minka_send
-          code: !lambda return (${address} << 6) | 0x01;
+      - if:
+          condition:
+            lambda: |-
+              // ESPHome writes the output even when the state didn't change.
+              if (state == id(${fan_id}_light_on))
+                return false;
+              id(${fan_id}_light_on) = state;
+              return true;
+          then:
+            - script.execute:
+                id: minka_send
+                code: !lambda return (${address} << 6) | 0x01;
 
 light:
   - platform: binary
@@ -73,14 +93,23 @@ script:
     mode: restart
     then:
       - delay: 50ms
-      - script.execute:
-          id: minka_send
-          code: !lambda |-
-            static const int speeds[] = {0x02, 0x08, 0x10, 0x20};  // off, low, medium, high
-            int speed = id(${fan_id}).state ? id(${fan_id}).speed : 0;
-            return (${address} << 6) | speeds[speed < 0 || speed > 3 ? 0 : speed];
+      - if:
+          condition:
+            lambda: |-
+              static const int speeds[] = {0x02, 0x08, 0x10, 0x20};  // off, low, medium, high
+              int speed = id(${fan_id}).state ? id(${fan_id}).speed : 0;
+              int code = (${address} << 6) | speeds[speed < 0 || speed > 3 ? 0 : speed];
+              if (code == id(${fan_id}_fan_code))
+                return false;
+              id(${fan_id}_fan_code) = code;
+              return true;
+          then:
+            - script.execute:
+                id: minka_send
+                code: !lambda return id(${fan_id}_fan_code);
 
-  # A wall press: update HA's state (without sending it back) and fire the event.
+  # A wall press: remember it, update HA's state to match (which then has
+  # nothing to send), and fire the event.
   - id: ${fan_id}_rx
     parameters:
       code: int
@@ -88,8 +117,8 @@ script:
       - lambda: |-
           if ((code >> 6) != ${address})
             return;
-          id(minka_rx_hold_until) = millis() + 300;
-          auto set_speed = [](int speed) {
+          auto set_speed = [code](int speed) {
+            id(${fan_id}_fan_code) = code;
             auto call = id(${fan_id}).turn_on();
             call.set_speed(speed);
             call.perform();
@@ -98,8 +127,18 @@ script:
             case 0x20: set_speed(3); id(${fan_id}_wall).trigger("high"); break;
             case 0x10: set_speed(2); id(${fan_id}_wall).trigger("medium"); break;
             case 0x08: set_speed(1); id(${fan_id}_wall).trigger("low"); break;
-            case 0x02: id(${fan_id}).turn_off().perform(); id(${fan_id}_wall).trigger("off"); break;
-            case 0x01: id(${fan_id}_light).toggle().perform(); id(${fan_id}_wall).trigger("light"); break;
+            case 0x02:
+              id(${fan_id}_fan_code) = code;
+              id(${fan_id}).turn_off().perform();
+              id(${fan_id}_wall).trigger("off");
+              break;
+            case 0x01: {
+              bool on = !id(${fan_id}_light_on);
+              id(${fan_id}_light_on) = on;
+              (on ? id(${fan_id}_light).turn_on() : id(${fan_id}_light).turn_off()).perform();
+              id(${fan_id}_wall).trigger("light");
+              break;
+            }
             case 0x04: id(${fan_id}_wall).trigger("reverse"); break;
             default: ESP_LOGW("minka", "${fan_name}: unknown command 0x%02X", code & 0x3F);
           }

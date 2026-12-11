@@ -6,7 +6,8 @@
 #   wall-control presses back to HA. Goes between the two bedrooms: from the
 #   Den both came in weak. Codes and capture: docs/minka-aire-rf.md.
 # Wiring (CC1101 -> ESP32): VCC -> 3V3 (never 5 V), GND -> GND, SCK -> GPIO18,
-#   MOSI -> GPIO23, MISO -> GPIO19, CSN -> GPIO5, GDO0 -> GPIO26. GDO2 unused.
+#   MOSI -> GPIO23, MISO -> GPIO19, CSN -> GPIO5, GDO0 -> GPIO26 (TX data),
+#   GDO2 -> GPIO27 (RX data).
 substitutions:
   name: bedroom-fans-rf
   friendly_name: Bedroom Fans RF
@@ -15,6 +16,7 @@ substitutions:
   spi_miso_pin: GPIO19
   cc1101_cs_pin: GPIO5
   cc1101_gdo0_pin: GPIO26
+  cc1101_gdo2_pin: GPIO27
 
 esphome:
   name: ${name}
