@@ -12,13 +12,33 @@ esp8266:
   # https://esphome.io/components/esp8266
   restore_from_flash: true
 
-# Feit electric outlets have a single button on GPIO13
+# Save the relay state soon after it changes (default 1min), so a button
+# press is not lost if the outlet reboots or loses power right after it.
+preferences:
+  flash_write_interval: 5s
+
+# The button and relay are wired together on the device, so the outlet must
+# keep working with Home Assistant or Wi-Fi down. Don't reboot when the API
+# or Wi-Fi is lost (default: after 15min); a reboot drops the relay for a few
+# seconds every 15 minutes, and the outlet can't be used while it boots.
+api:
+  reboot_timeout: 0s
+
+wifi:
+  reboot_timeout: 0s
+
+# Feit electric outlets have a single button on GPIO13, active low (it pulls
+# the pin to ground). The toggle runs on the device, not in Home Assistant.
 binary_sensor:
   - platform: gpio
     pin:
       number: GPIO13
       mode: INPUT_PULLUP
+      inverted: true
     name: Button
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms
     on_press:
       - switch.toggle: relay
   - platform: status
@@ -29,6 +49,7 @@ switch:
     name: Relay
     pin: GPIO12
     id: relay
+    restore_mode: RESTORE_DEFAULT_OFF
     icon: mdi:printer-3d
     on_turn_on:
       - light.turn_on: red_led_light
