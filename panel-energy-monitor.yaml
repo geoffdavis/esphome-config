@@ -1,0 +1,31 @@
+---
+# Hardware: Emporia Vue 3 (ESP32-D0WD-V3 rev 3.1, 8MB flash)
+# MAC Addr: 68:09:47:07:55:20
+# Stock firmware backup and eFuse report: ~/src/nix/emporia-vue3-backup
+#
+# Stage 1: Wi-Fi, API and OTA only, flashed over the 5-pad UART header.
+# The current-sensor (CT) channels come in a later OTA update, using the
+# emporia-vue-local component.
+#
+# Serial flashing: pads are 1 GND, 2 3.3V, 3 GND, 4 TX, 5 RX. If esptool gets
+# no serial data, swap TX and RX. Hold IO0 to ground while 3.3V comes up.
+# 460800 baud stalls on the Mac + PL2303 adapter; use 115200.
+substitutions:
+  name: panel-energy-monitor
+  friendly_name: Panel Energy Monitor
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+logger:
+
+packages:
+  wifi: !include common/wifi.yaml
+  sensors: !include common/sensors.yaml
