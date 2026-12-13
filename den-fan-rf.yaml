@@ -1,13 +1,17 @@
 ---
-# Hardware: ESP32 dev kit with an external Wi-Fi antenna (the Den gets weak
-#   2.4 GHz: the Broadlink RM Pro+ there sees -64 dBm) + CC1101 module
-#   (433 MHz-matched board, 315 MHz SMA antenna). Not built yet: confirm the
-#   board, and add its MAC here, when flashing.
+# Hardware: ESP32 D1 mini form factor (board: wemos_d1_mini32), D1 mini
+#   protoshield, D1 mini OLED shield on top, + CC1101 module (E07-M1101D,
+#   433 MHz-matched, 315 MHz SMA antenna). Built the same as bedroom-fans-rf.
+#   The Den gets weak 2.4 GHz (the Broadlink RM Pro+ there sees -64 dBm) and
+#   this board has a PCB antenna: check the Wi-Fi signal sensor after
+#   flashing. Add the MAC here when flashing.
 # Purpose: the Den Minka Aire ceiling fan over RF, and its wall-control presses
 #   back to HA. Codes and capture: docs/minka-aire-rf.md.
-# Wiring (CC1101 -> ESP32): VCC -> 3V3 (never 5 V), GND -> GND, SCK -> GPIO18,
-#   MOSI -> GPIO23, MISO -> GPIO19, CSN -> GPIO5, GDO0 -> GPIO26 (TX data),
-#   GDO2 -> GPIO22 (RX data).
+# Wiring (CC1101 -> ESP32), on a D1 mini protoshield (ESP8266 labels):
+#   VCC -> 3V3 (never 5 V, red), GND -> G (black), SCK -> D5/GPIO18 (yellow),
+#   MOSI -> D7/GPIO23 (blue), MISO -> D6/GPIO19 (green), CSN -> D8/GPIO5
+#   (white), GDO0 -> D0/GPIO26 (TX data, orange), GDO2 -> D3/GPIO17 (RX data,
+#   purple). D1/D2 (GPIO22/21) are the OLED shield's I2C bus; leave them free.
 substitutions:
   name: den-fan-rf
   friendly_name: Den Fan RF
@@ -16,14 +20,14 @@ substitutions:
   spi_miso_pin: GPIO19
   cc1101_cs_pin: GPIO5
   cc1101_gdo0_pin: GPIO26
-  cc1101_gdo2_pin: GPIO22
+  cc1101_gdo2_pin: GPIO17
 
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
 
 esp32:
-  board: esp32dev
+  board: wemos_d1_mini32
   framework:
     type: esp-idf
 
