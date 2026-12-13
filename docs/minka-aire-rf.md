@@ -142,7 +142,8 @@ it; tune the 44 in `common/minka-fan-ring.yaml` at bring-up.
 
 1. Wire per the header of the device file: GDO0 carries transmit data and
    GDO2 received data (the CC1101 docs' recommended two-pin wiring). The
-   CC1101 is **3.3 V only**.
+   CC1101 is **3.3 V only**. Both nodes are the same build: D1 Mini32,
+   D1 mini protoshield carrying the CC1101 (E07-M1101D), OLED shield on top.
 2. Flash over USB the first time: `esphome run <device>.yaml --device /dev/cu.usbserial-XXXX`.
 3. `esphome logs <device>.yaml` and press each wall button: every press should
    log `Heard 0x....` with the address and command above.
@@ -152,6 +153,9 @@ it; tune the 44 in `common/minka-fan-ring.yaml` at bring-up.
    follows a tap but not a hold (raise the 0.6 s if a tap reads as a hold).
    Then press the brightness buttons in HA and check each moves the light
    about one step; change their frame count (44) if not.
+   The OLED should show each fan's speed and light and blank 30 s after the
+   last change. If it stays dark at boot, check the shield's I2C address
+   jumper (0x3C here).
 6. If a fan doesn't respond, try `frequency: 303.85MHz` (older controls) or
    `303.65MHz` (ring control) in `common/minka-rf-radio.yaml`, then raise
    `send_times`.

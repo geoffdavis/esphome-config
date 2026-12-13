@@ -1,0 +1,38 @@
+---
+# D1 mini OLED shield (0.66", 64x48, SSD1306 on I2C) for the Minka fan nodes.
+# The page itself (display: with its lambda) lives in each node, since it
+# shows that node's fans; this package holds what they share.
+#
+# The screen lights for 30 s after boot and after any fan or light change
+# (from HA or a wall control), then blanks: no glow in a bedroom at night,
+# and no burn-in. "Display Always On" in HA keeps it lit, for bring-up.
+#
+# Pins: SDA D2/GPIO21, SCL D1/GPIO22. Some shield revisions also wire the
+# display's reset to D3 (GPIO17), so each node's display drives D3 as its
+# reset pin; that's harmless on shields that don't. Keep D3 otherwise unused.
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: false
+
+font:
+  - file: fonts/DroidSans.ttf
+    id: oled_font
+    size: 10
+
+globals:
+  # millis() when the screen last woke; 0 = boot, so it lights at power-up.
+  - id: oled_wake_ms
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+
+switch:
+  - platform: template
+    id: oled_always_on
+    name: Display Always On
+    icon: mdi:monitor
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF

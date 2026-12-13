@@ -9,8 +9,9 @@
 # Wiring (CC1101 -> ESP32), on a D1 mini protoshield (ESP8266 labels):
 #   VCC -> 3V3 (never 5 V, red), GND -> G (black), SCK -> D5/GPIO18 (yellow),
 #   MOSI -> D7/GPIO23 (blue), MISO -> D6/GPIO19 (green), CSN -> D8/GPIO5
-#   (white), GDO0 -> D0/GPIO26 (TX data, orange), GDO2 -> D3/GPIO17 (RX data,
-#   purple). D1/D2 (GPIO22/21) are the OLED shield's I2C bus; leave them free.
+#   (white), GDO0 -> D0/GPIO26 (TX data, orange), GDO2 -> D4/GPIO16 (RX data,
+#   purple). Leave D1/D2 (GPIO22/21, the OLED's I2C bus) and D3 (some OLED
+#   shield revisions wire their reset there) free.
 substitutions:
   name: bedroom-fans-rf
   friendly_name: Bedroom Fans RF
@@ -19,7 +20,7 @@ substitutions:
   spi_miso_pin: GPIO19
   cc1101_cs_pin: GPIO5
   cc1101_gdo0_pin: GPIO26
-  cc1101_gdo2_pin: GPIO17
+  cc1101_gdo2_pin: GPIO16
 
 esphome:
   name: ${name}
@@ -39,6 +40,7 @@ packages:
   ipv6: !include common/ipv6.yaml
   sensors: !include common/sensors.yaml
   radio: !include common/minka-rf-radio.yaml
+  oled: !include common/minka-oled.yaml
   east_fan: !include
     file: common/minka-fan-classic.yaml
     vars:
@@ -63,3 +65,31 @@ script:
       - script.execute:
           id: west_fan_rx
           code: !lambda return code;
+
+display:
+  - platform: ssd1306_i2c
+    id: oled
+    model: "SSD1306 64x48"
+    address: 0x3C
+    reset_pin: GPIO17
+    update_interval: 1s
+    lambda: |-
+      auto speed = [](esphome::fan::Fan *f) -> const char * {
+        if (!f->state) return "off";
+        switch (f->speed) { case 3: return "HIGH"; case 2: return "MED"; default: return "LOW"; }
+      };
+      auto lit = [](esphome::light::LightState *l) { return l->remote_values.is_on(); };
+
+      // Wake for 30 s whenever a fan or light changes (see minka-oled.yaml).
+      static uint32_t last = UINT32_MAX;
+      uint32_t now = (id(east_fan).state ? id(east_fan).speed : 0)
+          | (lit(id(east_fan_light)) << 4)
+          | ((id(west_fan).state ? id(west_fan).speed : 0) << 8)
+          | (lit(id(west_fan_light)) << 12);
+      if (now != last) { last = now; id(oled_wake_ms) = millis(); }
+      if (!id(oled_always_on).state && millis() - id(oled_wake_ms) > 30000) return;
+
+      it.printf(0, 0, id(oled_font), "East %s", speed(id(east_fan)));
+      it.printf(0, 12, id(oled_font), " light %s", lit(id(east_fan_light)) ? "on" : "off");
+      it.printf(0, 24, id(oled_font), "West %s", speed(id(west_fan)));
+      it.printf(0, 36, id(oled_font), " light %s", lit(id(west_fan_light)) ? "on" : "off");
