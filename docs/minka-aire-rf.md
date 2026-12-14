@@ -68,6 +68,8 @@ Same commands as the Den; the address differs in one bit.
 
 On both older controls a tap on Light toggles it; holding Light cycles the
 brightness up to full, down to dim and back up, for as long as it's held.
+A hold with the light off turns it on first (tested on the Den), so a hold
+always leaves the light on.
 
 ### West Bedroom — ring control (UC9040T), address `01111111`
 
@@ -114,8 +116,8 @@ it; tune the 44 in `common/minka-fan-ring.yaml` at bring-up.
   `<Room> Fan Wall Control` event. Held-button repeats and release frames are
   ignored, except for the light buttons: a light press waits 0.6 s to see
   whether the code is still arriving. A tap toggles (older controls) or turns
-  the light on/off (ring); a hold only changes brightness and fires
-  `light_hold` (older) or `light_brighten` / `light_dim` (ring). Older
+  the light on/off (ring); a hold changes brightness and fires
+  `light_hold` (older; it also turns an off light on) or `light_brighten` / `light_dim` (ring). Older
   controls: HA's light changes only once the press is classified, and an HA
   light command in that window waits until then (the toggle it would send
   depends on whether the wall press was a tap). Ring: the press shows in HA
@@ -150,7 +152,8 @@ it; tune the 44 in `common/minka-fan-ring.yaml` at bring-up.
 4. Toggle each fan and light from HA: the fan should follow, and the log
    should show `Sent 0x....`.
 5. Lights: tap and hold each wall light button and check HA's light state
-   follows a tap but not a hold (raise the 0.6 s if a tap reads as a hold).
+   toggles on a tap and ends up on after a hold (raise the 0.6 s if a tap
+   reads as a hold).
    Then press the brightness buttons in HA and check each moves the light
    about one step; change their frame count (44) if not.
    The OLED should show each fan's speed and light and blank 30 s after the

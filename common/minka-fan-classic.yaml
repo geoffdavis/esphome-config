@@ -218,7 +218,8 @@ script:
             default: ESP_LOGW("minka", "${fan_name}: unknown command 0x%02X", code & 0x3F);
           }
 
-  # Light at the wall: a tap toggles, a hold only changes brightness. A tap
+  # Light at the wall: a tap toggles; a hold ramps brightness, turning the
+  # light on first if it was off (seen on the Den, 2026-12-13). A tap
   # is ~15 frames (~0.3 s), so if the code is still arriving 0.6 s after the
   # press began it's a hold. HA commands in the meantime wait in
   # _light_want and are applied here, once it's known whether the wall press
@@ -242,8 +243,9 @@ script:
           bool held = (uint32_t) start == id(minka_press_ms)[addr] &&
                       id(minka_last_code)[addr] == code && millis() - id(minka_last_ms)[addr] < 150;
           id(${fan_id}_light_pending)--;
-          if (!held)
-            id(${fan_id}_light_on) = !id(${fan_id}_light_on);
+          // A tap toggles. A hold ramps the brightness, and from off it turns
+          // the light on first, so a hold always leaves it on.
+          id(${fan_id}_light_on) = held ? true : !id(${fan_id}_light_on);
           bool send = false;
           if (id(${fan_id}_light_pending) == 0 && id(${fan_id}_light_want) >= 0) {
             bool want = id(${fan_id}_light_want) == 1;
