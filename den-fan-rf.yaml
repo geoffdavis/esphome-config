@@ -79,14 +79,14 @@ display:
       if (now != last) { last = now; id(oled_wake_ms) = millis(); }
       if (!id(oled_always_on).state && millis() - id(oled_wake_ms) > 30000) return;
 
-      // Top line: 12 h time and "HA" when connected; otherwise what's down.
+      // Top line: 24 h time (HH:MM) and "HA" when connected; otherwise what's down.
       if (!wifi::global_wifi_component->is_connected()) {
         it.print(0, 0, id(oled_font), "no WiFi");
       } else if (!api::global_api_server->is_connected()) {
         it.print(0, 0, id(oled_font), "no HA");
       } else {
         auto t = id(homeassistant_time).now();
-        if (t.is_valid()) it.printf(0, 0, id(oled_font), "%d:%02d", (t.hour + 11) % 12 + 1, t.minute);
+        if (t.is_valid()) it.printf(0, 0, id(oled_font), "%02d:%02d", t.hour, t.minute);
         it.print(48, 0, id(oled_font), esphome::display::TextAlign::TOP_RIGHT, "HA");
       }
       // 48 px wide: label left, value right-aligned.
