@@ -2,7 +2,7 @@
 # Hardware: ESP32 D1 mini form factor (board: wemos_d1_mini32), D1 mini
 #   protoshield, D1 mini OLED shield on top, + CC1101 module (E07-M1101D,
 #   433 MHz-matched, 315 MHz SMA antenna). Built the same as bedroom-fans-rf.
-#   Add the MAC here when flashing.
+#   Board: ESP32-D0WD-V3 rev 3.1, MAC b4:bf:e9:0f:8b:44 (flashed 2026-12-13).
 # Purpose: the Den Minka Aire ceiling fan over RF, and its wall-control presses
 #   back to HA. Codes and capture: docs/minka-aire-rf.md.
 # Wiring (CC1101 -> ESP32), on a D1 mini protoshield (ESP8266 labels):
