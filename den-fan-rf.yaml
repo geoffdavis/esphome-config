@@ -62,6 +62,9 @@ display:
     model: "SSD1306 64x48"
     address: 0x3C
     reset_pin: GPIO17
+    # The box mounts sideways (USB right, antenna left), so the panel is
+    # 48 wide x 64 tall. If the text is upside down, use 270.
+    rotation: 90
     update_interval: 1s
     lambda: |-
       auto speed = [](esphome::fan::Fan *f) -> const char * {
@@ -76,7 +79,19 @@ display:
       if (now != last) { last = now; id(oled_wake_ms) = millis(); }
       if (!id(oled_always_on).state && millis() - id(oled_wake_ms) > 30000) return;
 
-      it.print(0, 0, id(oled_font), "DEN FAN");
-      it.printf(0, 12, id(oled_font), "Fan %s", speed(id(den_fan)));
-      it.printf(0, 24, id(oled_font), "Light %s", lit(id(den_fan_light)) ? "on" : "off");
-      if (!wifi::global_wifi_component->is_connected()) it.print(0, 36, id(oled_font), "no WiFi");
+      // Top line: 12 h time and "HA" when connected; otherwise what's down.
+      if (!wifi::global_wifi_component->is_connected()) {
+        it.print(0, 0, id(oled_font), "no WiFi");
+      } else if (!api::global_api_server->is_connected()) {
+        it.print(0, 0, id(oled_font), "no HA");
+      } else {
+        auto t = id(homeassistant_time).now();
+        if (t.is_valid()) it.printf(0, 0, id(oled_font), "%d:%02d", (t.hour + 11) % 12 + 1, t.minute);
+        it.print(48, 0, id(oled_font), esphome::display::TextAlign::TOP_RIGHT, "HA");
+      }
+      // 48 px wide: label left, value right-aligned.
+      it.print(0, 16, id(oled_font), "DEN FAN");
+      it.print(0, 30, id(oled_font), "Fan");
+      it.print(48, 30, id(oled_font), esphome::display::TextAlign::TOP_RIGHT, speed(id(den_fan)));
+      it.print(0, 42, id(oled_font), "Light");
+      it.print(48, 42, id(oled_font), esphome::display::TextAlign::TOP_RIGHT, lit(id(den_fan_light)) ? "on" : "off");

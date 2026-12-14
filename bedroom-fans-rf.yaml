@@ -72,6 +72,9 @@ display:
     model: "SSD1306 64x48"
     address: 0x3C
     reset_pin: GPIO17
+    # The box mounts sideways (USB right, antenna left), so the panel is
+    # 48 wide x 64 tall. If the text is upside down, use 270.
+    rotation: 90
     update_interval: 1s
     lambda: |-
       auto speed = [](esphome::fan::Fan *f) -> const char * {
@@ -89,7 +92,22 @@ display:
       if (now != last) { last = now; id(oled_wake_ms) = millis(); }
       if (!id(oled_always_on).state && millis() - id(oled_wake_ms) > 30000) return;
 
-      it.printf(0, 0, id(oled_font), "East %s", speed(id(east_fan)));
-      it.printf(0, 12, id(oled_font), " light %s", lit(id(east_fan_light)) ? "on" : "off");
-      it.printf(0, 24, id(oled_font), "West %s", speed(id(west_fan)));
-      it.printf(0, 36, id(oled_font), " light %s", lit(id(west_fan_light)) ? "on" : "off");
+      // Top line: 12 h time and "HA" when connected; otherwise what's down.
+      if (!wifi::global_wifi_component->is_connected()) {
+        it.print(0, 0, id(oled_font), "no WiFi");
+      } else if (!api::global_api_server->is_connected()) {
+        it.print(0, 0, id(oled_font), "no HA");
+      } else {
+        auto t = id(homeassistant_time).now();
+        if (t.is_valid()) it.printf(0, 0, id(oled_font), "%d:%02d", (t.hour + 11) % 12 + 1, t.minute);
+        it.print(48, 0, id(oled_font), esphome::display::TextAlign::TOP_RIGHT, "HA");
+      }
+      // 48 px wide: label left, value right-aligned ("West HIGH" won't fit as one string).
+      it.print(0, 14, id(oled_font), "East");
+      it.print(48, 14, id(oled_font), esphome::display::TextAlign::TOP_RIGHT, speed(id(east_fan)));
+      it.print(0, 26, id(oled_font), " light");
+      it.print(48, 26, id(oled_font), esphome::display::TextAlign::TOP_RIGHT, lit(id(east_fan_light)) ? "on" : "off");
+      it.print(0, 38, id(oled_font), "West");
+      it.print(48, 38, id(oled_font), esphome::display::TextAlign::TOP_RIGHT, speed(id(west_fan)));
+      it.print(0, 50, id(oled_font), " light");
+      it.print(48, 50, id(oled_font), esphome::display::TextAlign::TOP_RIGHT, lit(id(west_fan_light)) ? "on" : "off");
