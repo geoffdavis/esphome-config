@@ -14,6 +14,9 @@
 i2c:
   sda: GPIO21
   scl: GPIO22
+  # 400 kHz: at the 50 kHz default each redraw blocked the loop ~100 ms,
+  # which could hold up a send.
+  frequency: 400kHz
   scan: false
 
 font:
