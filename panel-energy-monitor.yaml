@@ -1,7 +1,7 @@
 ---
 # Hardware: Emporia Vue 3 (ESP32-D0WD-V3 rev 3.1, 8MB flash)
 # Serial:   f2626a001a680947075520 (check code 5877)
-# MAC Addr: 68:09:47:07:55:20 (Wi-Fi); Ethernet would be 68:09:47:07:55:23
+# MAC Addr: 68:09:47:07:55:20 (Wi-Fi); Ethernet 68:09:47:07:55:23
 # Stock firmware backup and eFuse report: ~/src/nix/emporia-vue3-backup
 #
 # CT channels via the emporia-vue-local component (variant vue3).
@@ -83,26 +83,25 @@ light:
     pin: 4
     restore_mode: ALWAYS_OFF
 
-# Ethernet (RJ45 jack, RTL8201 PHY), for a hardwired install: uncomment both
-# blocks. Wi-Fi stays up as the fallback; the device prefers Ethernet when
-# its link is up. Pins come from the emporia-vue-local Vue 3 template; this
-# block validates and compiles on ESPHome 2026.11 but has not run on the
-# hardware yet. The Ethernet port has its own MAC (Wi-Fi MAC + 3), so a
-# hardwired IP needs a second interface + reservation in NetBox.
-# network:
-#   priority: [ethernet, wifi]
-#
-# ethernet:
-#   type: RTL8201
-#   mdc_pin: GPIO32
-#   mdio_pin: GPIO33
-#   clk:
-#     pin: GPIO0
-#     mode: CLK_EXT_IN
-#   on_connect:
-#     - light.turn_on: ethernet_led
-#   on_disconnect:
-#     - light.turn_off: ethernet_led
+# Ethernet (RJ45 jack, RTL8201 PHY). Wi-Fi stays up as the fallback; the
+# device prefers Ethernet when its link is up. Pins come from the
+# emporia-vue-local Vue 3 template. The Ethernet port has its own MAC
+# (Wi-Fi MAC + 3) and no NetBox reservation, so on a cable it takes a pool
+# address.
+network:
+  priority: [ethernet, wifi]
+
+ethernet:
+  type: RTL8201
+  mdc_pin: GPIO32
+  mdio_pin: GPIO33
+  clk:
+    pin: GPIO0
+    mode: CLK_EXT_IN
+  on_connect:
+    - light.turn_on: ethernet_led
+  on_disconnect:
+    - light.turn_off: ethernet_led
 
 i2c:
   id: i2c_a
