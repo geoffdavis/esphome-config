@@ -1,5 +1,7 @@
 # ESP32 Bluetooth LE proxy
-# VERY flash intensive, doesn't work with the HVAC Nano C6 units.
+# Flash heavy: on a heat pump NanoC6 it fills ~97% of the 1.8MB OTA slot
+# with logger at INFO, which is why common/heatpump-esp32-nanoc6.yaml logs at
+# WARN. Check the Flash: line after any ESPHome or CN105 bump.
 #
 # Configure the bluetooth proxy component, required for the BLE tracker
 # https://esphome.io/components/bluetooth_proxy/

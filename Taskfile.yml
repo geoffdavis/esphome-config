@@ -1,10 +1,8 @@
 version: '3'
 
 vars:
-  MINIMAL_DEVICES:
-    sh: "ls *-minimal.yaml | sed 's/-minimal.yaml//'"
   ALL_DEVICES:
-    sh: "ls *.yaml | sed 's/\\.yaml//' | sed 's/-full//' | sed 's/-minimal//' | sort -u"
+    sh: "ls *.yaml | grep -v '^secrets.yaml$' | sed 's/\\.yaml$//'"
 
 tasks:
   default:
@@ -35,12 +33,7 @@ tasks:
       - task: clean
         vars: { CLI_ARGS: "{{.CLI_ARGS}}" }
     cmds:
-      - |
-        if ls {{.CLI_ARGS}}-full.yaml >/dev/null 2>&1; then
-          esphome compile {{.CLI_ARGS}}-full.yaml
-        else
-          esphome compile {{.CLI_ARGS}}.yaml
-        fi
+      - esphome compile {{.CLI_ARGS}}.yaml
 
   upload:
     desc: "Uploads the firmware for a specific device. Usage: task upload -- <device>"
@@ -50,39 +43,12 @@ tasks:
         vars: { CLI_ARGS: "{{.CLI_ARGS}}" }
     cmds:
       - cmd: |
-          upload_cmd="esphome upload {{.CLI_ARGS}}.yaml"
-          if [ -f "{{.CLI_ARGS}}-full.yaml" ]; then
-            upload_cmd="esphome upload {{.CLI_ARGS}}-full.yaml"
-          fi
-
           # Run the command interactively, but capture exit code
-          if $upload_cmd; then
+          if esphome upload {{.CLI_ARGS}}.yaml; then
             echo "✅ Upload completed successfully for {{.CLI_ARGS}}"
           else
             exit_code=$?
             echo "❌ Upload failed for {{.CLI_ARGS}} (exit code: $exit_code)"
-            exit $exit_code
-          fi
-
-  build-minimal:
-    desc: "Builds the minimal firmware for a specific device. Usage: task build-minimal -- <device>"
-    cmds:
-      - esphome compile {{.CLI_ARGS}}-minimal.yaml
-
-  upload-minimal:
-    desc: "Uploads the minimal firmware for a specific device. Usage: task upload-minimal -- <device>"
-    deps:
-      - task: ensure-secrets
-      - task: build-minimal
-        vars: { CLI_ARGS: "{{.CLI_ARGS}}" }
-    cmds:
-      - cmd: |
-          # Run the command interactively, but capture exit code
-          if esphome upload {{.CLI_ARGS}}-minimal.yaml; then
-            echo "✅ Minimal upload completed successfully for {{.CLI_ARGS}}"
-          else
-            exit_code=$?
-            echo "❌ Minimal upload failed for {{.CLI_ARGS}} (exit code: $exit_code)"
             exit $exit_code
           fi
 
@@ -93,51 +59,6 @@ tasks:
     cmds:
       - for: { var: ALL_DEVICES }
         task: build
-        vars: { CLI_ARGS: "{{.ITEM}}" }
-
-  upload-all-two-stage:
-    desc: "Uploads the firmware for all devices in two stages."
-    deps:
-      - ensure-secrets
-    cmds:
-      - for: { var: ALL_DEVICES }
-        task: upload-two-stage
-        vars: { CLI_ARGS: "{{.ITEM}}" }
-
-  upload-two-stage:
-    desc: "Uploads the firmware for a single device in two stages."
-    deps:
-      - ensure-secrets
-    cmds:
-      - task: upload-minimal-if-exists
-        vars: { CLI_ARGS: "{{.CLI_ARGS}}" }
-      - task: upload
-        vars: { CLI_ARGS: "{{.CLI_ARGS}}" }
-
-  upload-minimal-if-exists:
-    desc: "Uploads the minimal firmware for a specific device if it exists."
-    cmds:
-      - |
-        if [ -f {{.CLI_ARGS}}-minimal.yaml ]; then
-          task upload-minimal -- {{.CLI_ARGS}}
-        fi
-
-  build-all-minimal:
-    desc: "Builds the minimal firmware for all devices."
-    deps:
-      - ensure-secrets
-    cmds:
-      - for: { var: MINIMAL_DEVICES }
-        task: build-minimal
-        vars: { CLI_ARGS: "{{.ITEM}}" }
-
-  upload-all-minimal:
-    desc: "Uploads the minimal firmware for all devices."
-    deps:
-      - ensure-secrets
-    cmds:
-      - for: { var: MINIMAL_DEVICES }
-        task: upload-minimal
         vars: { CLI_ARGS: "{{.ITEM}}" }
 
   secrets:

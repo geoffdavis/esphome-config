@@ -73,7 +73,7 @@ sensor:
 packages:
   remote_package:
     url: https://github.com/edwardtfn/NSPanel-Easy
-    ref: v2026.11.16  # renovate: NSPanel Easy releases
+    ref: v2026.11.19  # renovate: NSPanel Easy releases
     refresh: 1d
     files:
       - nspanel_esphome.yaml

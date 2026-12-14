@@ -1,0 +1,13 @@
+---
+# Second outdoor holiday lights outlet, on a different circuit from
+# outdoor-holiday-lights. Follows the same schedule (homeassistant_config).
+# MAC Address: 60:01:94:dc:6b:48
+substitutions:
+  name: outdoor-holiday-lights-2
+  friendly_name: "Outdoor Holiday Lights 2"
+
+packages:
+  wifi: !include common/wifi.yaml
+  ipv6: !include common/ipv6.yaml
+  sensors: !include common/sensors.yaml
+  feit: !include common/feit_outlet.yaml

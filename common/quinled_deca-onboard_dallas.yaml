@@ -6,4 +6,4 @@ sensor:
   # Dallas DS18B20 Temperature sensor
   - platform: dallas_temp
     address: ${quinled_dallas_address}
-    name: "${name}-quinled-temperature"
+    name: "QuinLED Temperature"
