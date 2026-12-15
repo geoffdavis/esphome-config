@@ -1,0 +1,173 @@
+---
+# CC1101 radio for the Minka Aire ceiling fans: sends their RF codes and
+# hears their wall controls. The signal (≈303.65-303.85 MHz OOK, fixed 13-bit
+# codes) and how it was captured: docs/minka-aire-rf.md.
+#
+# The device file provides:
+#   substitutions: spi_clk_pin, spi_mosi_pin, spi_miso_pin, cc1101_cs_pin,
+#     cc1101_gdo0_pin, cc1101_gdo2_pin
+#   script minka_dispatch (parameter code: int), which hands each wall press
+#     to its fans' <fan_id>_rx scripts (common/minka-fan-*.yaml).
+#
+# Two data lines, the CC1101 docs' recommended wiring: GDO0 takes transmit
+# data, GDO2 gives received data. (One shared pin works on ESP32 only with
+# open-drain pin modes and extra drive/release steps around each send.)
+
+globals:
+  # Per code >> 5 (the ring control's 8-bit address; an older control's
+  # 7-bit address plus its High bit), so two wall controls heard at once can't
+  # split each other's presses: the last frame heard and when (a held button
+  # repeats its frame), and when the last new press (not a repeat or release
+  # frame) began.
+  - id: minka_last_code
+    type: std::array<int, 256>
+  - id: minka_last_ms
+    type: std::array<uint32_t, 256>
+  - id: minka_press_ms
+    type: std::array<uint32_t, 256>
+
+spi:
+  clk_pin: ${spi_clk_pin}
+  mosi_pin: ${spi_mosi_pin}
+  miso_pin: ${spi_miso_pin}
+
+cc1101:
+  id: minka_radio
+  cs_pin: ${cc1101_cs_pin}
+  # Midway between the older controls (≈303.85 MHz: Den, East Bedroom) and the
+  # West Bedroom's (≈303.65 MHz); the filter is wide enough to hear both.
+  frequency: 303.75MHz
+  filter_bandwidth: 406kHz
+  modulation_type: ASK/OOK
+  output_power: 10
+
+remote_transmitter:
+  id: minka_tx
+  pin: ${cc1101_gdo0_pin}
+  # The CC1101 does the modulating; the pin just keys it on and off.
+  carrier_duty_percent: 100%
+  on_transmit:
+    - cc1101.begin_tx: minka_radio
+  on_complete:
+    - cc1101.begin_rx: minka_radio
+
+remote_receiver:
+  id: minka_rx
+  pin: ${cc1101_gdo2_pin}
+  filter: 100us
+  # Frames are ~10 ms apart and the longest gap inside one is ~0.7 ms, so a
+  # 4 ms idle hands over one frame at a time.
+  idle: 4ms
+  on_raw:
+    then:
+      - lambda: |-
+          // A frame is 13 pulses, MSB first: ~300 us high = 0, ~630 us = 1.
+          // ESPHome's rc_switch decoder can't take these: it wants a sync
+          // pulse, and it drops the last bit (its space runs into the gap).
+          // Logger at VERBOSE: every burst of 8+ pulses, marks and spaces
+          // (spaces negative), decoded or not, to tune the limits below.
+          if (ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_VERBOSE && x.size() >= 16) {
+            char buf[256]; int n = 0;
+            for (auto d : x) {
+              if (n > (int) sizeof(buf) - 8) break;
+              n += snprintf(buf + n, sizeof(buf) - n, "%d ", (int) d);
+            }
+            ESP_LOGV("minka", "burst %u: %s", (unsigned) x.size(), buf);
+          }
+          int code = 0;
+          int marks = 0;
+          for (auto d : x) {
+            if (d <= 0)
+              continue;
+            if (d < 180 || d > 900 || ++marks > 13)
+              return;
+            code = (code << 1) | (d > 470 ? 1 : 0);
+          }
+          if (marks != 13)
+            return;
+          // Act only on a frame heard twice in a row (~24 ms apart): a press
+          // sends 15 or more, and close up the CC1101 corrupts the odd one
+          // (dropped or clipped pulses), which could decode as another
+          // button or another fan's address.
+          static int candidate = -1;
+          static uint32_t candidate_ms = 0;
+          uint32_t now = millis();
+          bool confirmed = code == candidate && now - candidate_ms < 100;
+          candidate = code;
+          candidate_ms = now;
+          if (!confirmed)
+            return;
+          int addr = code >> 5;
+          bool repeat = code == id(minka_last_code)[addr] && now - id(minka_last_ms)[addr] < 500;
+          id(minka_last_code)[addr] = code;
+          id(minka_last_ms)[addr] = now;
+          // Command 0 is the frame a control sends on release. This checks
+          // the older controls' 6 command bits; the ring control's release
+          // (5 bits) gets through and its package ignores it.
+          if (repeat || (code & 0x3F) == 0)
+            return;
+          id(minka_press_ms)[addr] = now;
+          ESP_LOGD("minka", "Heard 0x%04X", code);
+          id(minka_dispatch).execute(code);
+
+script:
+  # Sends one 13-bit frame, repeated like a short button press. Each fan
+  # package decides what to send; a wall press updates that fan's remembered
+  # state first, so syncing HA from it sends nothing back.
+  # release is the fan's release frame, the address with command 0. The
+  # older controls split 7 + 6 and the ring control 8 + 5, so each fan
+  # package passes its own.
+  - id: minka_send
+    mode: queued
+    parameters:
+      code: int
+      release: int
+      ring: bool
+    then:
+      - script.execute:
+          id: minka_send_frames
+          code: !lambda return code;
+          frames: !lambda return 12;
+          release: !lambda return release;
+          ring: !lambda return ring;
+
+  # Sends a frame <frames> times (~23 ms each), as if the button were held
+  # that long, then the release frame (command bits 0) a wall control sends
+  # when let go. The ring control's light dims or brightens for as long as
+  # its code keeps arriving. Blocks the loop while it sends.
+  - id: minka_send_frames
+    mode: queued
+    parameters:
+      code: int
+      frames: int
+      release: int
+      # The ring control's frames (RTL-SDR, 2026-12-14): the same pulses,
+      # but each gap belongs to the pulse after it (short before a 1, long
+      # before a 0), and the frames are ~11.8 ms apart. Its fan ignores the
+      # older controls' pulse-then-gap bits, which the Den and East fans
+      # (that only time the pulses) are happy with.
+      ring: bool
+    then:
+      - lambda: |-
+          auto send = [ring](int frame, int times) {
+            auto call = id(minka_tx).transmit();
+            auto *data = call.get_data();
+            data->set_carrier_frequency(0);
+            for (int bit = 12; bit >= 0; bit--) {
+              bool one = (frame >> bit) & 1;
+              if (ring) {
+                data->mark(one ? 668 : 335);
+                bool next_one = bit > 0 && ((frame >> (bit - 1)) & 1);
+                data->space(bit == 0 ? 11780 : (next_one ? 337 : 670));
+              } else {
+                data->mark(one ? 640 : 320);
+                // The last bit's low runs into the ~10 ms gap before the repeat.
+                data->space((one ? 340 : 660) + (bit == 0 ? 10000 : 0));
+              }
+            }
+            call.set_send_times(times);
+            call.perform();
+          };
+          send(code, frames);
+          send(release, 3);
+          ESP_LOGD("minka", "Sent 0x%04X x%d", code, frames);
