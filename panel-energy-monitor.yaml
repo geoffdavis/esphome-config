@@ -36,7 +36,6 @@ substitutions:
   cir_14: "Circuit 14"
   cir_15: "Circuit 15"
   cir_16: "Circuit 16"
-  cir_17: "Circuit 17"
 
 esphome:
   name: ${name}
@@ -179,9 +178,9 @@ sensor:
       - { phase_id: phase_b, input: "14", power: { id: cir14, filters: [*abs] } }
       - { phase_id: phase_a, input: "15", power: { id: cir15, filters: [*abs] } }
       - { phase_id: phase_b, input: "16", power: { id: cir16, filters: [*abs] } }
-      # Mains input C is spare on split-phase. A 50 A branch clamp on it is an
-      # experiment: check this channel against a known load before trusting it.
-      - { phase_id: phase_a, input: "C", power: { id: cir17, filters: [*abs] } }
+      # Mains input C (spare on split-phase) is deliberately not configured:
+      # an empty input floats, and with abs() it read ~680 W, mirroring leg A.
+      # Add it back only with a clamp plugged in and checked against a known load.
     on_update:
       then:
         - component.update: total_power
@@ -215,8 +214,7 @@ sensor:
       - id(cir13).state
       - id(cir14).state
       - id(cir15).state
-      - id(cir16).state
-      - id(cir17).state);
+      - id(cir16).state);
     update_interval: never
     device_class: power
     state_class: measurement
@@ -242,7 +240,6 @@ sensor:
   - { platform: copy, name: "${cir_14} Power", source_id: cir14, filters: *throttle_avg }
   - { platform: copy, name: "${cir_15} Power", source_id: cir15, filters: *throttle_avg }
   - { platform: copy, name: "${cir_16} Power", source_id: cir16, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_17} Power", source_id: cir17, filters: *throttle_avg }
 
   - { platform: total_daily_energy, name: Total Daily Energy, power_id: total_power, accuracy_decimals: 0, restore: false, filters: *throttle_time }
   - { platform: total_daily_energy, name: Balance Daily Energy, power_id: balance_power, accuracy_decimals: 0, restore: false, filters: *throttle_time }
@@ -262,4 +259,3 @@ sensor:
   - { platform: total_daily_energy, name: "${cir_14} Daily Energy", power_id: cir14, accuracy_decimals: 0, restore: false, filters: *throttle_time }
   - { platform: total_daily_energy, name: "${cir_15} Daily Energy", power_id: cir15, accuracy_decimals: 0, restore: false, filters: *throttle_time }
   - { platform: total_daily_energy, name: "${cir_16} Daily Energy", power_id: cir16, accuracy_decimals: 0, restore: false, filters: *throttle_time }
-  - { platform: total_daily_energy, name: "${cir_17} Daily Energy", power_id: cir17, accuracy_decimals: 0, restore: false, filters: *throttle_time }
