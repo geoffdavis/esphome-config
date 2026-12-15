@@ -23,7 +23,7 @@
 # the wrong way round, the Light Out of Sync button flips HA's state alone.
 #
 # Bits are sent gap-then-pulse like this control's own frames: the receiver
-# rejects the older controls' pulse-then-gap bits (common/minka-rf-radio.yaml).
+# rejects pulse-then-gap bits (common/minka-rf-radio.yaml).
 #
 # The fan never reports back: HA's state is whatever it last sent or heard.
 # The remembered fan code and light state below are what was last sent or

@@ -4,7 +4,7 @@
 #   433 MHz-matched, 315 MHz SMA antenna). Built the same as den-fan-rf.
 #   Board: ESP32-D0WD-V3 rev 3.1, MAC b4:bf:e9:10:1b:90 (flashed 2026-12-13).
 # Purpose: the East and West Bedroom Minka Aire ceiling fans over RF, and their
-#   wall-control presses back to HA. Goes between the two bedrooms: from the
+#   wall-control presses back to HA. Lives in the West Bedroom: from the
 #   Den both came in weak. Codes and capture: docs/minka-aire-rf.md.
 # Wiring (CC1101 -> ESP32), on a D1 mini protoshield (ESP8266 labels):
 #   VCC -> 3V3 (never 5 V, red), GND -> G (black), SCK -> D5/GPIO18 (yellow),
