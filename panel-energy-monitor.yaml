@@ -40,6 +40,7 @@ substitutions:
   cir_14: "Circuit 14"
   cir_15: "Circuit 15"
   cir_16: "Circuit 16"
+  cir_17: "Circuit 17"
 
 esphome:
   name: ${name}
@@ -182,9 +183,11 @@ sensor:
       - { phase_id: phase_b, input: "14", power: { id: cir14, filters: [*abs, { lambda: "return id(cir14_en).state ? (id(cir14_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
       - { phase_id: phase_a, input: "15", power: { id: cir15, filters: [*abs, { lambda: "return id(cir15_en).state ? (id(cir15_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
       - { phase_id: phase_b, input: "16", power: { id: cir16, filters: [*abs, { lambda: "return id(cir16_en).state ? (id(cir16_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
-      # Mains input C (spare on split-phase) is deliberately not configured:
-      # an empty input floats, and with abs() it read ~680 W, mirroring leg A.
-      # Add it back only with a clamp plugged in and checked against a known load.
+      # Mains input C (spare on split-phase) as a 17th circuit. Its Enabled
+      # switch defaults OFF: an empty input floats and, with abs(), read ~680 W
+      # mirroring leg A. Turn it on only with a clamp plugged in and checked
+      # against a known load.
+      - { phase_id: phase_a, input: "C", power: { id: cir17, filters: [*abs, { lambda: "return id(cir17_en).state ? (id(cir17_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
     on_update:
       then:
         - component.update: total_power
@@ -218,7 +221,8 @@ sensor:
       - id(cir13).state
       - id(cir14).state
       - id(cir15).state
-      - id(cir16).state);
+      - id(cir16).state
+      - id(cir17).state);
     update_interval: never
     device_class: power
     state_class: measurement
@@ -244,6 +248,7 @@ sensor:
   - { platform: copy, name: "${cir_14} Power", source_id: cir14, filters: [*throttle_avg, { lambda: "return id(cir14_en).state ? x : NAN;" }] }
   - { platform: copy, name: "${cir_15} Power", source_id: cir15, filters: [*throttle_avg, { lambda: "return id(cir15_en).state ? x : NAN;" }] }
   - { platform: copy, name: "${cir_16} Power", source_id: cir16, filters: [*throttle_avg, { lambda: "return id(cir16_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_17} Power", source_id: cir17, filters: [*throttle_avg, { lambda: "return id(cir17_en).state ? x : NAN;" }] }
 
   - { platform: total_daily_energy, name: Total Daily Energy, power_id: total_power, accuracy_decimals: 0, restore: false, filters: *throttle_time }
   - { platform: total_daily_energy, name: Balance Daily Energy, power_id: balance_power, accuracy_decimals: 0, restore: false, filters: *throttle_time }
@@ -263,6 +268,7 @@ sensor:
   - { platform: total_daily_energy, name: "${cir_14} Daily Energy", power_id: cir14, accuracy_decimals: 0, restore: false, filters: *throttle_time }
   - { platform: total_daily_energy, name: "${cir_15} Daily Energy", power_id: cir15, accuracy_decimals: 0, restore: false, filters: *throttle_time }
   - { platform: total_daily_energy, name: "${cir_16} Daily Energy", power_id: cir16, accuracy_decimals: 0, restore: false, filters: *throttle_time }
+  - { platform: total_daily_energy, name: "${cir_17} Daily Energy", power_id: cir17, accuracy_decimals: 0, restore: false, filters: *throttle_time }
 
 # Per-circuit config switches (see the header). Saved to flash right away on
 # change; flash_write_interval (48h) would otherwise lose a toggle on reboot.
@@ -303,3 +309,5 @@ switch:
   - { platform: template, id: cir15_x2, name: "${cir_15} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
   - { platform: template, id: cir16_en, name: "${cir_16} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
   - { platform: template, id: cir16_x2, name: "${cir_16} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir17_en, name: "${cir_17} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir17_x2, name: "${cir_17} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
