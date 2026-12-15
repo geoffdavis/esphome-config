@@ -26,6 +26,15 @@ globals:
   - id: minka_press_ms
     type: std::array<uint32_t, 256>
 
+text_sensor:
+  # Last new press heard from any Minka control, for finding new remotes.
+  # Repeats of the same code don't make a new HA state.
+  - platform: template
+    id: minka_last_rf_code
+    name: Last RF code
+    icon: mdi:remote
+    entity_category: diagnostic
+
 spi:
   clk_pin: ${spi_clk_pin}
   mosi_pin: ${spi_mosi_pin}
@@ -108,6 +117,13 @@ remote_receiver:
             return;
           id(minka_press_ms)[addr] = now;
           ESP_LOGD("minka", "Heard 0x%04X", code);
+          // Every press, known address or not, so a new remote shows up in
+          // HA. The frame doesn't say which control family sent it, so give
+          // both splits: ring 8+5, older 7+6 (address:command, hex).
+          char last[48];
+          snprintf(last, sizeof(last), "0x%04X (8+5 %02X:%02X, 7+6 %02X:%02X)",
+                   code, code >> 5, code & 0x1F, code >> 6, code & 0x3F);
+          id(minka_last_rf_code).publish_state(last);
           id(minka_dispatch).execute(code);
 
 script:
