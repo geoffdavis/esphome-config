@@ -96,6 +96,7 @@ output:
             - script.execute:
                 id: minka_send
                 release: !lambda return (${address} << 6);
+                ring: !lambda return false;
                 code: !lambda return (${address} << 6) | 0x01;
 
 light:
@@ -112,6 +113,7 @@ button:
       - script.execute:
           id: minka_send
           release: !lambda return (${address} << 6);
+          ring: !lambda return false;
           code: !lambda return (${address} << 6) | 0x04;
 
   # Sends the fan's speed as HA shows it even if nothing changed, to bring
@@ -124,7 +126,7 @@ button:
           int speed = id(${fan_id}).state ? id(${fan_id}).speed : 0;
           int code = (${address} << 6) | speeds[speed < 0 || speed > 3 ? 0 : speed];
           id(${fan_id}_fan_code) = code;
-          id(minka_send).execute(code, ${address} << 6);
+          id(minka_send).execute(code, ${address} << 6, false);
 
   # The light only toggles, so if HA shows it the wrong way round, every
   # press (wall or HA) flips both and they stay opposite. This flips what
@@ -159,6 +161,7 @@ button:
       - script.execute:
           id: minka_send_frames
           release: !lambda return (${address} << 6);
+          ring: !lambda return false;
           code: !lambda return (${address} << 6) | 0x01;
           frames: !lambda return 44;
 
@@ -197,6 +200,7 @@ script:
             - script.execute:
                 id: minka_send
                 release: !lambda return (${address} << 6);
+                ring: !lambda return false;
                 code: !lambda return id(${fan_id}_fan_code);
 
   # A wall press: remember it, update HA's state to match (which then has
@@ -273,5 +277,5 @@ script:
           id(${fan_id}_light)->current_values = id(${fan_id}_light)->remote_values;
           id(${fan_id}_light)->publish_state();
           if (send)
-            id(minka_send).execute((${address} << 6) | 0x01, (${address} << 6));
+            id(minka_send).execute((${address} << 6) | 0x01, (${address} << 6), false);
           id(${fan_id}_wall).trigger(held ? "light_hold" : "light");

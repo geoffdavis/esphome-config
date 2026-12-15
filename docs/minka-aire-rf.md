@@ -2,7 +2,7 @@
 
 Three Minka Aire fans have wall-box RF controls: Den and East Bedroom (older
 style: High/Med/Low/Off, Reverse, one Light toggle) and West Bedroom (newer
-ring style: speeds in a ring, Reverse, Light On and Light Off). An ESP32 with
+ring style: speeds in a ring, Reverse, a Light On/Off rocker). An ESP32 with
 a CC1101 sends their codes and hears the wall controls, so HA can drive the
 fans and see presses at the wall.
 
@@ -26,8 +26,16 @@ nix run nixpkgs#rtl_433 -- -f 303.9M -s 1024k -A -S unknown
   from `rtl_433`'s 303.9 MHz centre: −46 kHz and −245 kHz).
 - 13 bits per frame, MSB first, ≈ 983 µs per bit: `0` = ~300 µs high then
   ~680 µs low, `1` = ~630 µs high then ~360 µs low. No sync pulse.
-- Frames repeat every ~12 ms while a button is held; on release a control
-  sends a few frames with the command bits all 0.
+- Frames repeat while a button is held (~23 ms apart, about 11 ms of
+  silence between them); on release a control sends a few frames with the
+  command bits all 0.
+- The two generations place the gaps differently (RTL-SDR, 2026-12-14). The
+  older controls send each bit as a pulse then its gap, so every bit is
+  ~983 µs. The ring control sends the same pulses (~335 / ~668 µs) but each
+  gap goes with the pulse *after* it: ~670 µs before a `0`, ~337 µs before
+  a `1`, so bit cells run 672, 1003 or 1339 µs. The Den and East fans only
+  time the pulses and take either; the West fan ignores the older shape, so
+  the firmware sends each fan its own control's shape.
 - Fixed codes (no rolling code), so replaying them works.
 - Frame = 7-bit address (the DIP switches in the control and the fan's
   receiver) + 6-bit command. Each room has its own address.
@@ -88,45 +96,42 @@ command 0 (`0x0FE0`).
 | Light On | `01111111 00101` | `0x0FE5` |
 | Light Off | `01111111 01001` | `0x0FE9` |
 
-Light On and Light Off were confirmed on 2026-12-11, both tapped and held.
 A held button keeps repeating the same code, and release sends `0x0FE0`.
-Dimming has no code of its own: the fan's receiver times how long a code
-keeps arriving. A tap on Light On turns the light on at its last brightness
-and a tap on Light Off turns it off; holding Light On brightens and holding
-Light Off dims. The firmware exposes an on/off light that sends a tap, so
-HA's on keeps whatever brightness was last set, plus **West Bedroom Fan
-Light Brighten** and **Dim** buttons that hold the code for ~1 s (44
-frames). The fan never reports brightness, so they step it rather than set
-it; tune the 44 in `common/minka-fan-ring.yaml` at bring-up.
+Although the rocker sends separate On and Off codes, the West fan's receiver
+treats both as a toggle (checked at the fan 2026-12-14): a tap on either
+half flips the light, and holding either cycles brightness up and down,
+leaving it on. So the firmware handles it like the older controls' Light:
+HA's light sends Light On (a toggle) only when its state differs, and
+**West Bedroom Fan Light Out of Sync** and **Light Brightness Step** work as
+on the Den and East.
 
 ## How the firmware behaves
 
 - **State is assumed.** The fans never report back, so HA shows what the node
   last sent or heard. A press the node misses leaves HA wrong until the next
   one. To bring them back in line:
-  - **Fan speed, West light:** press the right button at the wall, or press
-    `<Room> Fan Resend` in HA, which sends the speed (and West's light) as HA
-    shows them even if nothing changed. (Setting HA to the state it already
-    shows sends nothing.)
-  - **Den and East light:** it only toggles, so if HA has it the wrong way
+  - **Fan speed:** press the right button at the wall, or press
+    `<Room> Fan Resend` in HA, which sends the speed as HA shows it even if
+    nothing changed. (Setting HA to the state it already shows sends
+    nothing.)
+  - **Lights:** they only toggle, so if HA has one the wrong way
     round, every press, wall or HA, flips both and they stay opposite.
     Press `<Room> Fan Light Out of Sync`, which flips HA's state without
     sending anything.
 - **Wall presses** update the fan and light entities and fire the
   `<Room> Fan Wall Control` event. Held-button repeats and release frames are
   ignored, except for the light buttons: a light press waits 0.6 s to see
-  whether the code is still arriving. A tap toggles (older controls) or turns
-  the light on/off (ring); a hold changes brightness and fires
-  `light_hold` (older; it also turns an off light on) or `light_brighten` / `light_dim` (ring). Older
-  controls: HA's light changes only once the press is classified, and an HA
-  light command in that window waits until then (the toggle it would send
-  depends on whether the wall press was a tap). Ring: the press shows in HA
-  at once, as a tap, and is undone if a Light Off was a hold; an HA command
-  in the window is always sent, as On/Off are explicit.
-- **Brightness from HA:** `<Room> Fan Light Brightness Step` (Den, East) and
-  `West Bedroom Fan Light Brighten` / `Dim` hold the light code for ~1 s.
-  The fan never reports brightness, so these step it, and on the older
-  controls the step goes whichever way the fan's cycle is heading.
+  whether the code is still arriving. A tap toggles and fires `light`; a
+  hold changes brightness, leaves the light on and fires `light_hold`.
+  HA's light changes only once the press is classified, and an HA light
+  command in that window waits until then (the toggle it would send depends
+  on whether the wall press was a tap).
+- **A frame counts only when heard twice in a row.** A press sends 15 or
+  more; a single corrupted frame (the CC1101 clips or drops the odd pulse)
+  could otherwise decode as another button, or another fan's address.
+- **Brightness from HA:** `<Room> Fan Light Brightness Step` holds the light
+  code for ~1 s. The fan never reports brightness, so it steps it, in
+  whichever direction the fan's cycle is heading.
 - **Each fan and light remembers what it last sent or heard**, and sends a
   command only when the new state differs. A wall press sets that first, so
   syncing HA from it isn't echoed back, and other fans' commands are never
@@ -159,8 +164,12 @@ it; tune the 44 in `common/minka-fan-ring.yaml` at bring-up.
    The OLED should show each fan's speed and light and blank 30 s after the
    last change. If it stays dark at boot, check the shield's I2C address
    jumper (0x3C here).
-6. If a fan doesn't respond, try `frequency: 303.85MHz` (older controls) or
-   `303.65MHz` (ring control) in `common/minka-rf-radio.yaml`, then raise
-   `send_times`.
+6. If a fan doesn't respond, compare the node's frames with its wall
+   control's on an RTL-SDR (`rtl_433 -f 303.75M -s 1024k -A`): the pulse
+   and gap pattern (the `view at` link) and the frequency offset. The West
+   fan ignored the node until its frames had the ring control's gap
+   placement; 303.75 MHz reaches all three fans. If the node garbles a
+   nearby control's frames, `logger: level: VERBOSE` logs every pulse
+   burst it receives.
 7. Reserve the node an address in NetBox, add its MAC to the device file, and
    remove any matching automations on the old Broadlink.

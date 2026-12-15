@@ -64,6 +64,16 @@ remote_receiver:
           // A frame is 13 pulses, MSB first: ~300 us high = 0, ~630 us = 1.
           // ESPHome's rc_switch decoder can't take these: it wants a sync
           // pulse, and it drops the last bit (its space runs into the gap).
+          // Logger at VERBOSE: every burst of 8+ pulses, marks and spaces
+          // (spaces negative), decoded or not, to tune the limits below.
+          if (ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_VERBOSE && x.size() >= 16) {
+            char buf[256]; int n = 0;
+            for (auto d : x) {
+              if (n > (int) sizeof(buf) - 8) break;
+              n += snprintf(buf + n, sizeof(buf) - n, "%d ", (int) d);
+            }
+            ESP_LOGV("minka", "burst %u: %s", (unsigned) x.size(), buf);
+          }
           int code = 0;
           int marks = 0;
           for (auto d : x) {
@@ -75,7 +85,18 @@ remote_receiver:
           }
           if (marks != 13)
             return;
+          // Act only on a frame heard twice in a row (~24 ms apart): a press
+          // sends 15 or more, and close up the CC1101 corrupts the odd one
+          // (dropped or clipped pulses), which could decode as another
+          // button or another fan's address.
+          static int candidate = -1;
+          static uint32_t candidate_ms = 0;
           uint32_t now = millis();
+          bool confirmed = code == candidate && now - candidate_ms < 100;
+          candidate = code;
+          candidate_ms = now;
+          if (!confirmed)
+            return;
           int addr = code >> 5;
           bool repeat = code == id(minka_last_code)[addr] && now - id(minka_last_ms)[addr] < 500;
           id(minka_last_code)[addr] = code;
@@ -101,12 +122,14 @@ script:
     parameters:
       code: int
       release: int
+      ring: bool
     then:
       - script.execute:
           id: minka_send_frames
           code: !lambda return code;
           frames: !lambda return 12;
           release: !lambda return release;
+          ring: !lambda return ring;
 
   # Sends a frame <frames> times (~23 ms each), as if the button were held
   # that long, then the release frame (command bits 0) a wall control sends
@@ -118,17 +141,29 @@ script:
       code: int
       frames: int
       release: int
+      # The ring control's frames (RTL-SDR, 2026-12-14): the same pulses,
+      # but each gap belongs to the pulse after it (short before a 1, long
+      # before a 0), and the frames are ~11.8 ms apart. Its fan ignores the
+      # older controls' pulse-then-gap bits, which the Den and East fans
+      # (that only time the pulses) are happy with.
+      ring: bool
     then:
       - lambda: |-
-          auto send = [](int frame, int times) {
+          auto send = [ring](int frame, int times) {
             auto call = id(minka_tx).transmit();
             auto *data = call.get_data();
             data->set_carrier_frequency(0);
             for (int bit = 12; bit >= 0; bit--) {
               bool one = (frame >> bit) & 1;
-              data->mark(one ? 640 : 320);
-              // The last bit's low runs into the ~10 ms gap before the repeat.
-              data->space((one ? 340 : 660) + (bit == 0 ? 10000 : 0));
+              if (ring) {
+                data->mark(one ? 668 : 335);
+                bool next_one = bit > 0 && ((frame >> (bit - 1)) & 1);
+                data->space(bit == 0 ? 11780 : (next_one ? 337 : 670));
+              } else {
+                data->mark(one ? 640 : 320);
+                // The last bit's low runs into the ~10 ms gap before the repeat.
+                data->space((one ? 340 : 660) + (bit == 0 ? 10000 : 0));
+              }
             }
             call.set_send_times(times);
             call.perform();
