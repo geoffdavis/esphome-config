@@ -12,7 +12,7 @@ fans and see presses at the wall.
 | `common/minka-fan-classic.yaml` | One fan on the older control (fan, light, reverse, wall event) |
 | `common/minka-fan-ring.yaml` | One fan on the ring control |
 | `den-fan-rf.yaml` | Den node: the Den fan |
-| `bedroom-fans-rf.yaml` | Node between the bedrooms: East and West fans |
+| `bedroom-fans-rf.yaml` | West Bedroom node: East and West fans |
 
 ## The signal
 
@@ -24,18 +24,20 @@ nix run nixpkgs#rtl_433 -- -f 303.9M -s 1024k -A -S unknown
 
 - OOK. Older controls ≈ 303.85 MHz, the ring control ≈ 303.65 MHz (offsets
   from `rtl_433`'s 303.9 MHz centre: −46 kHz and −245 kHz).
-- 13 bits per frame, MSB first, ≈ 983 µs per bit: `0` = ~300 µs high then
-  ~680 µs low, `1` = ~630 µs high then ~360 µs low. No sync pulse.
+- 13 bits per frame, MSB first, read from the pulse widths: a short pulse
+  (~300 µs) is `0`, a long one (~630 µs) `1`. No sync pulse.
 - Frames repeat while a button is held (~23 ms apart, about 11 ms of
   silence between them); on release a control sends a few frames with the
   command bits all 0.
-- The two generations place the gaps differently (RTL-SDR, 2026-12-14). The
-  older controls send each bit as a pulse then its gap, so every bit is
-  ~983 µs. The ring control sends the same pulses (~335 / ~668 µs) but each
-  gap goes with the pulse *after* it: ~670 µs before a `0`, ~337 µs before
-  a `1`, so bit cells run 672, 1003 or 1339 µs. The Den and East fans only
-  time the pulses and take either; the West fan ignores the older shape, so
-  the firmware sends each fan its own control's shape.
+- Each gap goes with the pulse *after* it: a long gap before a `0`, a short
+  one before a `1`, so bit cells come in three lengths (rtl_433 shows a
+  constant "Gap+pulse period"). Both generations do this; they differ in
+  timing. Older controls: pulses ~295 / ~621 µs, gaps ~361 / ~689 µs (cells
+  ~650 / ~983 / ~1310). Ring control: pulses ~332 / ~667 µs, gaps ~337 /
+  ~671 µs (cells 672 / 1003 / 1339). Until 2026-12-14 the firmware sent
+  pulse-then-gap bits: the Den and East fans only time the pulses and took
+  them, the West fan ignored them. It now sends each fan its own control's
+  shape and timing.
 - Fixed codes (no rolling code), so replaying them works.
 - Frame = 7-bit address (the DIP switches in the control and the fan's
   receiver) + 6-bit command. Each room has its own address.

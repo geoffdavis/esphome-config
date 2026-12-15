@@ -157,29 +157,32 @@ script:
       code: int
       frames: int
       release: int
-      # The ring control's frames (RTL-SDR, 2026-12-14): the same pulses,
-      # but each gap belongs to the pulse after it (short before a 1, long
-      # before a 0), and the frames are ~11.8 ms apart. Its fan ignores the
-      # older controls' pulse-then-gap bits, which the Den and East fans
-      # (that only time the pulses) are happy with.
+      # Both control generations send each bit as a gap then a pulse: the
+      # gap before a 0 is long, before a 1 short, so bit cells are ~650,
+      # ~980 or ~1300 us (the 2026-12-10 RTL-SDR IQ captures, re-read
+      # 2026-12-14). Until then this sent the older fans pulse-then-gap,
+      # which they accept (they only time the pulses) and the West fan
+      # ignores. ring picks the timing: the ring control runs a few percent
+      # slower, and the values below are the ones each fan was verified with.
       ring: bool
     then:
       - lambda: |-
-          auto send = [ring](int frame, int times) {
+          // Widths, us: short pulse, long pulse, gap before a 1, gap before
+          // a 0, silence after the last pulse. The wall controls, per
+          // rtl_433: older ~295 / 621 pulses, 361 / 689 gaps, 11.4 ms;
+          // ring ~332 / 667, 337 / 671, 11.8 ms.
+          const int classic_t[5] = {320, 640, 340, 660, 11440};
+          const int ring_t[5] = {335, 668, 337, 670, 11780};
+          const int *t = ring ? ring_t : classic_t;
+          auto send = [t](int frame, int times) {
             auto call = id(minka_tx).transmit();
             auto *data = call.get_data();
             data->set_carrier_frequency(0);
             for (int bit = 12; bit >= 0; bit--) {
               bool one = (frame >> bit) & 1;
-              if (ring) {
-                data->mark(one ? 668 : 335);
-                bool next_one = bit > 0 && ((frame >> (bit - 1)) & 1);
-                data->space(bit == 0 ? 11780 : (next_one ? 337 : 670));
-              } else {
-                data->mark(one ? 640 : 320);
-                // The last bit's low runs into the ~10 ms gap before the repeat.
-                data->space((one ? 340 : 660) + (bit == 0 ? 10000 : 0));
-              }
+              data->mark(one ? t[1] : t[0]);
+              bool next_one = bit > 0 && ((frame >> (bit - 1)) & 1);
+              data->space(bit == 0 ? t[4] : (next_one ? t[2] : t[3]));
             }
             call.set_send_times(times);
             call.perform();
