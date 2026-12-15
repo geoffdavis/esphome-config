@@ -89,6 +89,13 @@ comes from nas-sdg's mirror via `nextion_update_base_url`
 (nix-personal `hosts/nas-sdg/nspanel-tft.nix`). Renovate bumps the package
 `ref:`. Full setup: the notes vault's "Set Up an NSPanel with NSPanel Easy".
 
+## Minka Aire fans (CC1101)
+
+`den-fan-rf.yaml` and `bedroom-fans-rf.yaml` drive the three Minka Aire
+ceiling fans over 304 MHz RF with a CC1101 module, and pass wall-control
+presses to HA. Codes, signal details and the bring-up checklist:
+[docs/minka-aire-rf.md](docs/minka-aire-rf.md).
+
 ## OTA encryption migration
 
 OTA uploads are encrypted with the API key. Devices on firmware older than
