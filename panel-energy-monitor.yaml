@@ -71,16 +71,28 @@ wifi:
   on_disconnect:
     - light.turn_off: wifi_led
 
-light:
-  - platform: status_led
-    id: wifi_led
+# Front LEDs show link state only: Wi-Fi solid while connected, Ethernet solid
+# while it has a link, both off otherwise. Plain GPIO lights, not status_led:
+# a status_led blinks for ANY component warning, so with no Ethernet cable the
+# retrying Ethernet driver made both LEDs blink even with Wi-Fi up.
+output:
+  - platform: gpio
+    id: wifi_led_out
     pin:
       number: 2
       ignore_strapping_warning: true
-    restore_mode: RESTORE_DEFAULT_ON
-  - platform: status_led
-    id: ethernet_led
+  - platform: gpio
+    id: ethernet_led_out
     pin: 4
+
+light:
+  - platform: binary
+    id: wifi_led
+    output: wifi_led_out
+    restore_mode: ALWAYS_OFF
+  - platform: binary
+    id: ethernet_led
+    output: ethernet_led_out
     restore_mode: ALWAYS_OFF
 
 # Ethernet (RJ45 jack, RTL8201 PHY). Wi-Fi stays up as the fallback; the
