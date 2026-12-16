@@ -21,17 +21,20 @@
 # Serial flashing: pads are 1 GND, 2 3.3V, 3 GND, 4 TX, 5 RX. If esptool gets
 # no serial data, swap TX and RX. Hold IO0 to ground while 3.3V comes up.
 # 460800 baud stalls on the Mac + PL2303 adapter; use 115200.
+# Vue inputs 1-8 carry the clamps (2026-12-15); 9-16 and C are unplugged and
+# switched off in HA. Each clamp spans two breakers, except input 5: one leg of
+# the heat pump's 2-pole breaker (position 10), with "240V x2" on.
 substitutions:
   name: panel-energy-monitor
   friendly_name: Panel Energy Monitor
-  cir_1: "Circuit 1"
-  cir_2: "Circuit 2"
-  cir_3: "Circuit 3"
-  cir_4: "Circuit 4"
-  cir_5: "Circuit 5"
-  cir_6: "Circuit 6"
-  cir_7: "Circuit 7"
-  cir_8: "Circuit 8"
+  cir_1: "Breakers 1+2"
+  cir_2: "Breakers 3+4"
+  cir_3: "Breakers 5+6"
+  cir_4: "Breakers 7+8"
+  cir_5: "Heat Pump"
+  cir_6: "Breakers 13+14"
+  cir_7: "Breakers 15+16"
+  cir_8: "Breakers 19+20"
   cir_9: "Circuit 9"
   cir_10: "Circuit 10"
   cir_11: "Circuit 11"
