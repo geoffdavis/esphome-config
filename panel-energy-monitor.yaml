@@ -1,6 +1,7 @@
 ---
 # Hardware: Emporia Vue 3 (ESP32-D0WD-V3 rev 3.1, 8MB flash)
-# MAC Addr: 68:09:47:07:55:20
+# Serial:   f2626a001a680947075520 (check code 5877)
+# MAC Addr: 68:09:47:07:55:20 (Wi-Fi); Ethernet 68:09:47:07:55:23
 # Stock firmware backup and eFuse report: ~/src/nix/emporia-vue3-backup
 #
 # CT channels via the emporia-vue-local component (variant vue3).
@@ -10,23 +11,30 @@
 # a channel assigned to the wrong leg still reads correctly: the two legs are
 # 180 degrees apart, so either mistake only flips the sign. There is no solar
 # or other generation here, so nothing ever legitimately reads negative.
-# A 240 V-only load (e.g. the heat pump) needs one clamp on one leg and
-# multiply: 2 on that channel.
+# Each circuit has two config switches in Home Assistant (Vue device page):
+#   "Circuit N Enabled"  off = channel reports unknown and counts as 0 W in
+#                        Balance and energy (for clamps left unplugged).
+#   "Circuit N 240V x2"  on  = double the reading, for a 240 V-only load
+#                        (e.g. the heat pump) with one clamp on one leg.
+# Both are stored on the Vue and survive reboots; no reflash to move clamps.
 #
 # Serial flashing: pads are 1 GND, 2 3.3V, 3 GND, 4 TX, 5 RX. If esptool gets
 # no serial data, swap TX and RX. Hold IO0 to ground while 3.3V comes up.
 # 460800 baud stalls on the Mac + PL2303 adapter; use 115200.
+# Vue inputs 1-8 carry the clamps (2026-12-15); 9-16 and C are unplugged and
+# switched off in HA. Each clamp spans two breakers, except input 5: one leg of
+# the heat pump's 2-pole breaker (position 10), with "240V x2" on.
 substitutions:
   name: panel-energy-monitor
   friendly_name: Panel Energy Monitor
-  cir_1: "Circuit 1"
-  cir_2: "Circuit 2"
-  cir_3: "Circuit 3"
-  cir_4: "Circuit 4"
-  cir_5: "Circuit 5"
-  cir_6: "Circuit 6"
-  cir_7: "Circuit 7"
-  cir_8: "Circuit 8"
+  cir_1: "Breakers 1+2"
+  cir_2: "Breakers 3+4"
+  cir_3: "Breakers 5+6"
+  cir_4: "Breakers 7+8"
+  cir_5: "Heat Pump"
+  cir_6: "Breakers 13+14"
+  cir_7: "Breakers 15+16"
+  cir_8: "Breakers 19+20"
   cir_9: "Circuit 9"
   cir_10: "Circuit 10"
   cir_11: "Circuit 11"
@@ -70,17 +78,49 @@ wifi:
   on_disconnect:
     - light.turn_off: wifi_led
 
-light:
-  - platform: status_led
-    id: wifi_led
+# Front LEDs show link state only: Wi-Fi solid while connected, Ethernet solid
+# while it has a link, both off otherwise. Plain GPIO lights, not status_led:
+# a status_led blinks for ANY component warning, so with no Ethernet cable the
+# retrying Ethernet driver made both LEDs blink even with Wi-Fi up.
+output:
+  - platform: gpio
+    id: wifi_led_out
     pin:
       number: 2
       ignore_strapping_warning: true
-    restore_mode: RESTORE_DEFAULT_ON
-  - platform: status_led
-    id: ethernet_led
+  - platform: gpio
+    id: ethernet_led_out
     pin: 4
+
+light:
+  - platform: binary
+    id: wifi_led
+    output: wifi_led_out
     restore_mode: ALWAYS_OFF
+  - platform: binary
+    id: ethernet_led
+    output: ethernet_led_out
+    restore_mode: ALWAYS_OFF
+
+# Ethernet (RJ45 jack, RTL8201 PHY). Wi-Fi stays up as the fallback; the
+# device prefers Ethernet when its link is up. Pins come from the
+# emporia-vue-local Vue 3 template. The Ethernet port has its own MAC
+# (Wi-Fi MAC + 3) and no NetBox reservation, so on a cable it takes a pool
+# address.
+network:
+  priority: [ethernet, wifi]
+
+ethernet:
+  type: RTL8201
+  mdc_pin: GPIO32
+  mdio_pin: GPIO33
+  clk:
+    pin: GPIO0
+    mode: CLK_EXT_IN
+  on_connect:
+    - light.turn_on: ethernet_led
+  on_disconnect:
+    - light.turn_off: ethernet_led
 
 i2c:
   id: i2c_a
@@ -130,25 +170,27 @@ sensor:
       # Unnamed (internal) full-rate sensors; the throttled copies below go to HA.
       - { phase_id: phase_a, input: "A", power: { id: mains_a_power, device_class: power, filters: [*abs] } }
       - { phase_id: phase_b, input: "B", power: { id: mains_b_power, device_class: power, filters: [*abs] } }
-      - { phase_id: phase_a, input: "1", power: { id: cir1, filters: [*abs] } }
-      - { phase_id: phase_b, input: "2", power: { id: cir2, filters: [*abs] } }
-      - { phase_id: phase_a, input: "3", power: { id: cir3, filters: [*abs] } }
-      - { phase_id: phase_b, input: "4", power: { id: cir4, filters: [*abs] } }
-      - { phase_id: phase_a, input: "5", power: { id: cir5, filters: [*abs] } }
-      - { phase_id: phase_b, input: "6", power: { id: cir6, filters: [*abs] } }
-      - { phase_id: phase_a, input: "7", power: { id: cir7, filters: [*abs] } }
-      - { phase_id: phase_b, input: "8", power: { id: cir8, filters: [*abs] } }
-      - { phase_id: phase_a, input: "9", power: { id: cir9, filters: [*abs] } }
-      - { phase_id: phase_b, input: "10", power: { id: cir10, filters: [*abs] } }
-      - { phase_id: phase_a, input: "11", power: { id: cir11, filters: [*abs] } }
-      - { phase_id: phase_b, input: "12", power: { id: cir12, filters: [*abs] } }
-      - { phase_id: phase_a, input: "13", power: { id: cir13, filters: [*abs] } }
-      - { phase_id: phase_b, input: "14", power: { id: cir14, filters: [*abs] } }
-      - { phase_id: phase_a, input: "15", power: { id: cir15, filters: [*abs] } }
-      - { phase_id: phase_b, input: "16", power: { id: cir16, filters: [*abs] } }
-      # Mains input C is spare on split-phase. A 50 A branch clamp on it is an
-      # experiment: check this channel against a known load before trusting it.
-      - { phase_id: phase_a, input: "C", power: { id: cir17, filters: [*abs] } }
+      - { phase_id: phase_a, input: "1", power: { id: cir1, filters: [*abs, { lambda: "return id(cir1_en).state ? (id(cir1_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_b, input: "2", power: { id: cir2, filters: [*abs, { lambda: "return id(cir2_en).state ? (id(cir2_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_a, input: "3", power: { id: cir3, filters: [*abs, { lambda: "return id(cir3_en).state ? (id(cir3_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_b, input: "4", power: { id: cir4, filters: [*abs, { lambda: "return id(cir4_en).state ? (id(cir4_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_a, input: "5", power: { id: cir5, filters: [*abs, { lambda: "return id(cir5_en).state ? (id(cir5_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_b, input: "6", power: { id: cir6, filters: [*abs, { lambda: "return id(cir6_en).state ? (id(cir6_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_a, input: "7", power: { id: cir7, filters: [*abs, { lambda: "return id(cir7_en).state ? (id(cir7_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_b, input: "8", power: { id: cir8, filters: [*abs, { lambda: "return id(cir8_en).state ? (id(cir8_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_a, input: "9", power: { id: cir9, filters: [*abs, { lambda: "return id(cir9_en).state ? (id(cir9_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_b, input: "10", power: { id: cir10, filters: [*abs, { lambda: "return id(cir10_en).state ? (id(cir10_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_a, input: "11", power: { id: cir11, filters: [*abs, { lambda: "return id(cir11_en).state ? (id(cir11_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_b, input: "12", power: { id: cir12, filters: [*abs, { lambda: "return id(cir12_en).state ? (id(cir12_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_a, input: "13", power: { id: cir13, filters: [*abs, { lambda: "return id(cir13_en).state ? (id(cir13_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_b, input: "14", power: { id: cir14, filters: [*abs, { lambda: "return id(cir14_en).state ? (id(cir14_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_a, input: "15", power: { id: cir15, filters: [*abs, { lambda: "return id(cir15_en).state ? (id(cir15_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      - { phase_id: phase_b, input: "16", power: { id: cir16, filters: [*abs, { lambda: "return id(cir16_en).state ? (id(cir16_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
+      # Mains input C (spare on split-phase) as a 17th circuit. Its Enabled
+      # switch defaults OFF: an empty input floats and, with abs(), read ~680 W
+      # mirroring leg A. Turn it on only with a clamp plugged in and checked
+      # against a known load.
+      - { phase_id: phase_a, input: "C", power: { id: cir17, filters: [*abs, { lambda: "return id(cir17_en).state ? (id(cir17_x2).state ? x * 2.0f : x) : 0.0f;" }] } }
     on_update:
       then:
         - component.update: total_power
@@ -193,23 +235,23 @@ sensor:
   - { platform: copy, name: Leg B Power, source_id: mains_b_power, filters: *throttle_avg }
   - { platform: copy, name: Total Power, source_id: total_power, filters: *throttle_avg }
   - { platform: copy, name: Balance Power, source_id: balance_power, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_1} Power", source_id: cir1, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_2} Power", source_id: cir2, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_3} Power", source_id: cir3, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_4} Power", source_id: cir4, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_5} Power", source_id: cir5, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_6} Power", source_id: cir6, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_7} Power", source_id: cir7, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_8} Power", source_id: cir8, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_9} Power", source_id: cir9, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_10} Power", source_id: cir10, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_11} Power", source_id: cir11, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_12} Power", source_id: cir12, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_13} Power", source_id: cir13, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_14} Power", source_id: cir14, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_15} Power", source_id: cir15, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_16} Power", source_id: cir16, filters: *throttle_avg }
-  - { platform: copy, name: "${cir_17} Power", source_id: cir17, filters: *throttle_avg }
+  - { platform: copy, name: "${cir_1} Power", source_id: cir1, filters: [*throttle_avg, { lambda: "return id(cir1_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_2} Power", source_id: cir2, filters: [*throttle_avg, { lambda: "return id(cir2_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_3} Power", source_id: cir3, filters: [*throttle_avg, { lambda: "return id(cir3_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_4} Power", source_id: cir4, filters: [*throttle_avg, { lambda: "return id(cir4_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_5} Power", source_id: cir5, filters: [*throttle_avg, { lambda: "return id(cir5_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_6} Power", source_id: cir6, filters: [*throttle_avg, { lambda: "return id(cir6_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_7} Power", source_id: cir7, filters: [*throttle_avg, { lambda: "return id(cir7_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_8} Power", source_id: cir8, filters: [*throttle_avg, { lambda: "return id(cir8_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_9} Power", source_id: cir9, filters: [*throttle_avg, { lambda: "return id(cir9_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_10} Power", source_id: cir10, filters: [*throttle_avg, { lambda: "return id(cir10_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_11} Power", source_id: cir11, filters: [*throttle_avg, { lambda: "return id(cir11_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_12} Power", source_id: cir12, filters: [*throttle_avg, { lambda: "return id(cir12_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_13} Power", source_id: cir13, filters: [*throttle_avg, { lambda: "return id(cir13_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_14} Power", source_id: cir14, filters: [*throttle_avg, { lambda: "return id(cir14_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_15} Power", source_id: cir15, filters: [*throttle_avg, { lambda: "return id(cir15_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_16} Power", source_id: cir16, filters: [*throttle_avg, { lambda: "return id(cir16_en).state ? x : NAN;" }] }
+  - { platform: copy, name: "${cir_17} Power", source_id: cir17, filters: [*throttle_avg, { lambda: "return id(cir17_en).state ? x : NAN;" }] }
 
   - { platform: total_daily_energy, name: Total Daily Energy, power_id: total_power, accuracy_decimals: 0, restore: false, filters: *throttle_time }
   - { platform: total_daily_energy, name: Balance Daily Energy, power_id: balance_power, accuracy_decimals: 0, restore: false, filters: *throttle_time }
@@ -230,3 +272,45 @@ sensor:
   - { platform: total_daily_energy, name: "${cir_15} Daily Energy", power_id: cir15, accuracy_decimals: 0, restore: false, filters: *throttle_time }
   - { platform: total_daily_energy, name: "${cir_16} Daily Energy", power_id: cir16, accuracy_decimals: 0, restore: false, filters: *throttle_time }
   - { platform: total_daily_energy, name: "${cir_17} Daily Energy", power_id: cir17, accuracy_decimals: 0, restore: false, filters: *throttle_time }
+
+# Per-circuit config switches (see the header). Saved to flash right away on
+# change; flash_write_interval (48h) would otherwise lose a toggle on reboot.
+.sw_sync:
+  - &sync
+    - lambda: global_preferences->sync();
+
+switch:
+  - { platform: template, id: cir1_en, name: "${cir_1} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir1_x2, name: "${cir_1} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir2_en, name: "${cir_2} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir2_x2, name: "${cir_2} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir3_en, name: "${cir_3} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir3_x2, name: "${cir_3} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir4_en, name: "${cir_4} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir4_x2, name: "${cir_4} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir5_en, name: "${cir_5} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir5_x2, name: "${cir_5} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir6_en, name: "${cir_6} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir6_x2, name: "${cir_6} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir7_en, name: "${cir_7} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir7_x2, name: "${cir_7} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir8_en, name: "${cir_8} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir8_x2, name: "${cir_8} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir9_en, name: "${cir_9} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir9_x2, name: "${cir_9} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir10_en, name: "${cir_10} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir10_x2, name: "${cir_10} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir11_en, name: "${cir_11} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir11_x2, name: "${cir_11} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir12_en, name: "${cir_12} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir12_x2, name: "${cir_12} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir13_en, name: "${cir_13} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir13_x2, name: "${cir_13} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir14_en, name: "${cir_14} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir14_x2, name: "${cir_14} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir15_en, name: "${cir_15} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir15_x2, name: "${cir_15} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir16_en, name: "${cir_16} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_ON, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir16_x2, name: "${cir_16} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir17_en, name: "${cir_17} Enabled", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
+  - { platform: template, id: cir17_x2, name: "${cir_17} 240V x2", optimistic: true, restore_mode: RESTORE_DEFAULT_OFF, entity_category: config, on_turn_on: *sync, on_turn_off: *sync }
