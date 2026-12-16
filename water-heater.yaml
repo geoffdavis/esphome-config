@@ -1,0 +1,36 @@
+---
+# Noritz tankless gas water heater: power metering only, to estimate gas use.
+# The plug only meters. The heater must never lose power: no hot water,
+# and no ignition or freeze protection, while the relay is off. So:
+#   - the relay comes up ON after any power loss and is hidden from Home
+#     Assistant (internal), so no automation or dashboard tap can turn it off;
+#   - the front button does nothing, so a bump can't switch it off.
+# Gas estimate idea: the blower's draw rises with firing rate, so firing time
+# and watts, calibrated against SDG&E daily gas on low-furnace days.
+# MAC: (fill in after flashing; pre-register in NetBox before first boot)
+substitutions:
+  name: water-heater
+  friendly_name: "Water Heater"
+  restore_mode: ALWAYS_ON
+  # Standby draw of the Noritz controls; tune once real readings are in.
+  idle_wattage: "10"
+
+packages:
+  wifi: !include common/wifi.yaml
+  sensors: !include common/sensors.yaml
+  sonoff_s31: !include common/sonoff_s31.yaml
+
+# Keep the relay on and out of reach.
+switch:
+  - id: !extend relay
+    internal: true
+
+# Replace the shared button (which toggles the relay) with a press-only sensor.
+binary_sensor:
+  - id: !remove plug_button
+  - platform: gpio
+    pin:
+      number: GPIO0
+      mode: INPUT_PULLUP
+      inverted: true
+    name: Button
