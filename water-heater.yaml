@@ -7,7 +7,7 @@
 #   - the front button does nothing, so a bump can't switch it off.
 # Gas estimate idea: the blower's draw rises with firing rate, so firing time
 # and watts, calibrated against SDG&E daily gas on low-furnace days.
-# MAC: (fill in after flashing; pre-register in NetBox before first boot)
+# MAC: C4:5B:BE:E4:E6:88 (NetBox: water-heater, 172.29.60.35)
 substitutions:
   name: water-heater
   friendly_name: "Water Heater"
