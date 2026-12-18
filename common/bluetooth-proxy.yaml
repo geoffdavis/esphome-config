@@ -10,7 +10,12 @@ bluetooth_proxy:
   # To disable active connections (previous default behavior), use:
   # active: false
 
+# Total BLE connections (client + server). Moved here from
+# esp32_ble_tracker in ESPHome 2025.10.0 (esphome#11006).
+# https://esphome.io/components/esp32_ble/
+esp32_ble:
+  max_connections: 3
+
 # Then, configure the ESP32 BLE tracker component
 # https://esphome.io/components/esp32_ble_tracker/
 esp32_ble_tracker:
-  max_connections: 3
