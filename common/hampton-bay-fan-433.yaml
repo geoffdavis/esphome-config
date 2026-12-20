@@ -1,0 +1,466 @@
+---
+# One Hampton Bay ceiling fan on the TX052 handheld remote (FCC ID
+# A25-TX052, made by DawnSun): a CC1101 that sends its codes and hears the
+# handheld. One fan per node. Include it as:
+#
+#   carport_fan: !include
+#     file: common/hampton-bay-fan-433.yaml
+#     vars:
+#       fan_id: carport_fan  # id prefix
+#       fan_name: Carport
+#       address: "0xD5D2"    # the remote's 16-bit ID
+#
+# The device file provides substitutions spi_clk_pin, spi_mosi_pin,
+# spi_miso_pin, cc1101_cs_pin, cc1101_gdo0_pin (TX data), cc1101_gdo2_pin
+# (RX data), wired as for the Minka nodes.
+#
+# The signal (RTL-SDR, 2026-12-19): 433.92 MHz OOK, fixed codes, no rolling
+# code or checksum. A press sends 7-11 identical frames ~10 ms apart. A frame
+# is one ~380 us lead pulse, then 24 bits MSB first, each a gap then a pulse:
+# 1 = 380 us gap + 760 us pulse, 0 = 760 us gap + 380 us pulse. The first 16
+# bits are the remote's ID (no DIP switches: the fan learned it when paired),
+# the last 8 the button:
+#
+#   F5 fan on/off   FD speed +   FC speed -   CF breeze
+#   DE 2 h timer    DD 4 h timer DC 8 h timer F1 summer   F0 winter
+#   65 all on/off   E4 light on/off  E3 light +  E2 light -  B4 color temp
+#
+# Every button but Summer/Winter is a toggle or a step, and the fan never
+# reports back, so HA's state is what the node last sent or heard. Six
+# speeds. A speed change from HA is sent as Speed +/- presses from the speed
+# the node believes the fan is at. If HA's view drifts, the Out of Sync and
+# Resync buttons put it right.
+#
+# UNVERIFIED (to test at the fan; marked "Assumed" below): that the fan
+# comes back at its last speed when turned on, that Speed +/- do nothing
+# while it's off, how All On/Off behaves, and that a timer turns off the fan
+# only.
+
+esphome:
+  on_boot:
+    priority: -1000
+    then:
+      # The fan's state is restored at boot without transmitting: until a
+      # second after setup, send_state only records it.
+      - delay: 1s
+      - lambda: id(${fan_id}_ready) = true;
+
+globals:
+  - id: ${fan_id}_ready
+    type: bool
+    initial_value: "false"
+  # What the node believes the fan is doing.
+  - id: ${fan_id}_is_on
+    type: bool
+    initial_value: "false"
+  - id: ${fan_id}_speed
+    type: int
+    initial_value: "1"
+  # 0 forward (summer), 1 reverse (winter), -1 unknown.
+  - id: ${fan_id}_dir
+    type: int
+    initial_value: "-1"
+  - id: ${fan_id}_light_on
+    type: bool
+    initial_value: "false"
+  - id: ${fan_id}_light_restored
+    type: bool
+    initial_value: "false"
+
+text_sensor:
+  # Last new press heard from any TX052-style remote, any ID, for finding
+  # new remotes.
+  - platform: template
+    id: ${fan_id}_last_rf_code
+    name: Last RF code
+    icon: mdi:remote
+    entity_category: diagnostic
+
+spi:
+  clk_pin: ${spi_clk_pin}
+  mosi_pin: ${spi_mosi_pin}
+  miso_pin: ${spi_miso_pin}
+
+cc1101:
+  id: ${fan_id}_radio
+  cs_pin: ${cc1101_cs_pin}
+  frequency: 433.92MHz
+  # The remote measured ~19 kHz low; this is wide enough for any unit.
+  filter_bandwidth: 325kHz
+  modulation_type: ASK/OOK
+  output_power: 10
+
+remote_transmitter:
+  id: ${fan_id}_tx
+  pin: ${cc1101_gdo0_pin}
+  # Blocking: a press (8 frames, ~0.3 s) must finish before the next one
+  # queued behind it starts.
+  non_blocking: false
+  # The CC1101 does the modulating; the pin just keys it on and off.
+  carrier_duty_percent: 100%
+  on_transmit:
+    - cc1101.begin_tx: ${fan_id}_radio
+  on_complete:
+    - cc1101.begin_rx: ${fan_id}_radio
+
+remote_receiver:
+  id: ${fan_id}_rx
+  pin: ${cc1101_gdo2_pin}
+  filter: 100us
+  # Frames are ~10 ms apart and the longest gap inside one ~0.76 ms.
+  idle: 4ms
+  on_raw:
+    then:
+      - lambda: |-
+          // 25 pulses: the lead, then one per bit, long = 1. Gaps aren't
+          // needed to decode (they mirror the pulses).
+          uint32_t code = 0;
+          int marks = 0;
+          for (auto d : x) {
+            if (d <= 0)
+              continue;
+            if (d < 200 || d > 1000 || ++marks > 25)
+              return;
+            if (marks > 1)
+              code = (code << 1) | (d > 570 ? 1 : 0);
+          }
+          if (marks != 25)
+            return;
+          // Act only on a frame heard twice in a row (~38 ms apart): a press
+          // sends 7 or more, and a damaged frame could decode as another button.
+          static uint32_t candidate = 0, candidate_ms = 0;
+          uint32_t now = millis();
+          bool confirmed = code == candidate && now - candidate_ms < 120;
+          candidate = code;
+          candidate_ms = now;
+          if (!confirmed)
+            return;
+          // The rest of a press repeats the same frame: one press, one action.
+          static uint32_t last = 0, last_ms = 0;
+          bool repeat = code == last && now - last_ms < 400;
+          last = code;
+          last_ms = now;
+          if (repeat)
+            return;
+          ESP_LOGD("hbfan", "Heard 0x%06X", (unsigned) code);
+          char buf[12];
+          snprintf(buf, sizeof(buf), "0x%06X", (unsigned) code);
+          id(${fan_id}_last_rf_code).publish_state(buf);
+          if ((code >> 8) == ${address})
+            id(${fan_id}_heard).execute((int) (code & 0xFF));
+
+fan:
+  - platform: template
+    id: ${fan_id}
+    name: ${fan_name} Fan
+    speed_count: 6
+    has_direction: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - script.execute: ${fan_id}_send_state
+    on_turn_off:
+      - script.execute: ${fan_id}_send_state
+    on_speed_set:
+      - script.execute: ${fan_id}_send_state
+    on_direction_set:
+      - script.execute: ${fan_id}_send_state
+
+output:
+  - platform: template
+    id: ${fan_id}_light_output
+    type: binary
+    write_action:
+      - if:
+          condition:
+            lambda: |-
+              // The first write is LightState::setup() applying the restored
+              // state at boot, not a command: remember it, send nothing.
+              if (!id(${fan_id}_light_restored)) {
+                id(${fan_id}_light_restored) = true;
+                id(${fan_id}_light_on) = state;
+                return false;
+              }
+              // ESPHome writes the output even when the state didn't change.
+              if (state == id(${fan_id}_light_on))
+                return false;
+              id(${fan_id}_light_on) = state;
+              return true;
+          then:
+            - script.execute:
+                id: ${fan_id}_send
+                command: 0xE4
+
+light:
+  - platform: binary
+    id: ${fan_id}_light
+    name: ${fan_name} Fan Light
+    output: ${fan_id}_light_output
+    restore_mode: RESTORE_DEFAULT_OFF
+
+button:
+  - platform: template
+    name: ${fan_name} Fan Light Brighter
+    icon: mdi:brightness-7
+    on_press:
+      - script.execute: {id: "${fan_id}_send", command: 0xE3}
+  - platform: template
+    name: ${fan_name} Fan Light Dimmer
+    icon: mdi:brightness-5
+    on_press:
+      - script.execute: {id: "${fan_id}_send", command: 0xE2}
+  - platform: template
+    name: ${fan_name} Fan Light Color
+    icon: mdi:palette
+    on_press:
+      - script.execute: {id: "${fan_id}_send", command: 0xB4}
+  - platform: template
+    name: ${fan_name} Fan Breeze
+    icon: mdi:weather-windy
+    on_press:
+      - script.execute: {id: "${fan_id}_send", command: 0xCF}
+  - platform: template
+    name: ${fan_name} Fan Timer 2h
+    icon: mdi:timer-outline
+    on_press:
+      - script.execute: {id: "${fan_id}_send", command: 0xDE}
+      - script.execute: {id: "${fan_id}_timer", hours: 2}
+  - platform: template
+    name: ${fan_name} Fan Timer 4h
+    icon: mdi:timer-outline
+    on_press:
+      - script.execute: {id: "${fan_id}_send", command: 0xDD}
+      - script.execute: {id: "${fan_id}_timer", hours: 4}
+  - platform: template
+    name: ${fan_name} Fan Timer 8h
+    icon: mdi:timer-outline
+    on_press:
+      - script.execute: {id: "${fan_id}_send", command: 0xDC}
+      - script.execute: {id: "${fan_id}_timer", hours: 8}
+  - platform: template
+    name: ${fan_name} Fan All Power
+    icon: mdi:power
+    on_press:
+      - script.execute: {id: "${fan_id}_send", command: 0x65}
+      - script.execute: {id: "${fan_id}_heard_all"}
+
+  # Re-sends the speed HA shows, from the bottom: five Speed - presses (the
+  # fan stops at 1), then Speed + up to it. For a fan that's on but at a
+  # different speed than HA thinks.
+  - platform: template
+    name: ${fan_name} Fan Speed Resync
+    entity_category: config
+    on_press:
+      - lambda: |-
+          if (!id(${fan_id}).state)
+            return;
+          for (int i = 0; i < 5; i++)
+            id(${fan_id}_send).execute(0xFC);
+          for (int i = 1; i < id(${fan_id}).speed; i++)
+            id(${fan_id}_send).execute(0xFD);
+          id(${fan_id}_is_on) = true;
+          id(${fan_id}_speed) = id(${fan_id}).speed;
+
+  # The fan and light only toggle, so if HA shows one the wrong way round,
+  # every press flips both and they stay opposite. These flip what the node
+  # thinks without sending anything.
+  - platform: template
+    name: ${fan_name} Fan Out of Sync
+    entity_category: config
+    on_press:
+      - lambda: |-
+          id(${fan_id}_is_on) = !id(${fan_id}_is_on);
+          id(${fan_id}_publish_fan).execute();
+  - platform: template
+    name: ${fan_name} Fan Light Out of Sync
+    entity_category: config
+    on_press:
+      - lambda: |-
+          id(${fan_id}_light_on) = !id(${fan_id}_light_on);
+          id(${fan_id}_publish_light).execute();
+
+event:
+  - platform: template
+    id: ${fan_id}_remote
+    name: ${fan_name} Fan Remote
+    event_types:
+      - fan_on_off
+      - speed_up
+      - speed_down
+      - breeze
+      - timer_2h
+      - timer_4h
+      - timer_8h
+      - summer
+      - winter
+      - all_on_off
+      - light_on_off
+      - light_up
+      - light_down
+      - color_temp
+
+script:
+  # One button press: 8 frames, then a pause so presses queued back to back
+  # (speed steps) reach the fan as separate presses.
+  - id: ${fan_id}_send
+    mode: queued
+    max_runs: 16
+    parameters:
+      command: int
+    then:
+      - lambda: |-
+          uint32_t frame = ((uint32_t) ${address} << 8) | (command & 0xFF);
+          auto call = id(${fan_id}_tx).transmit();
+          auto *data = call.get_data();
+          data->set_carrier_frequency(0);
+          data->mark(380);
+          for (int bit = 23; bit >= 0; bit--) {
+            bool one = (frame >> bit) & 1;
+            data->space(one ? 380 : 760);
+            data->mark(one ? 760 : 380);
+          }
+          data->space(10000);
+          call.set_send_times(8);
+          call.perform();
+          ESP_LOGD("hbfan", "Sent 0x%06X", (unsigned) frame);
+      - delay: 250ms
+
+  # HA changed the fan: send what takes the fan from what the node believes
+  # to what HA shows. Turning on at a speed fires on_turn_on and
+  # on_speed_set together; the restart plus delay sends once.
+  - id: ${fan_id}_send_state
+    mode: restart
+    then:
+      - delay: 50ms
+      - lambda: |-
+          bool on = id(${fan_id}).state;
+          int speed = id(${fan_id}).speed;
+          if (speed < 1) speed = 1;
+          if (speed > 6) speed = 6;
+          int dir = id(${fan_id}).direction == esphome::fan::FanDirection::REVERSE ? 1 : 0;
+          if (!id(${fan_id}_ready)) {
+            // Restored at boot: remember it, send nothing.
+            id(${fan_id}_is_on) = on;
+            id(${fan_id}_speed) = speed;
+            id(${fan_id}_dir) = dir;
+            return;
+          }
+          if (dir != id(${fan_id}_dir)) {
+            id(${fan_id}_send).execute(dir ? 0xF0 : 0xF1);
+            id(${fan_id}_dir) = dir;
+          }
+          if (on != id(${fan_id}_is_on)) {
+            id(${fan_id}_send).execute(0xF5);
+            id(${fan_id}_is_on) = on;
+            if (!on)
+              id(${fan_id}_timer).stop();
+          }
+          // Assumed: the fan comes back on at its last speed.
+          if (on) {
+            for (int s = id(${fan_id}_speed); s < speed; s++)
+              id(${fan_id}_send).execute(0xFD);
+            for (int s = id(${fan_id}_speed); s > speed; s--)
+              id(${fan_id}_send).execute(0xFC);
+            id(${fan_id}_speed) = speed;
+          }
+
+  # Show the node's belief in HA. Setting it first means send_state finds
+  # nothing to send.
+  - id: ${fan_id}_publish_fan
+    then:
+      - lambda: |-
+          if (id(${fan_id}_is_on)) {
+            auto call = id(${fan_id}).turn_on();
+            call.set_speed(id(${fan_id}_speed));
+            if (id(${fan_id}_dir) >= 0)
+              call.set_direction(id(${fan_id}_dir) ? esphome::fan::FanDirection::REVERSE
+                                                   : esphome::fan::FanDirection::FORWARD);
+            call.perform();
+          } else {
+            id(${fan_id}).turn_off().perform();
+          }
+
+  - id: ${fan_id}_publish_light
+    then:
+      - lambda: |-
+          // Show it in HA without an output write (LightState::perform()
+          // defers the write to loop(), where it would look like an HA command).
+          bool on = id(${fan_id}_light_on);
+          id(${fan_id}_light)->remote_values.set_state(on);
+          id(${fan_id}_light)->current_values = id(${fan_id}_light)->remote_values;
+          id(${fan_id}_light)->publish_state();
+
+  # Assumed: All On/Off turns everything off if anything is on, else both on.
+  - id: ${fan_id}_heard_all
+    then:
+      - lambda: |-
+          bool any = id(${fan_id}_is_on) || id(${fan_id}_light_on);
+          id(${fan_id}_is_on) = !any;
+          id(${fan_id}_light_on) = !any;
+          if (any)
+            id(${fan_id}_timer).stop();
+          id(${fan_id}_publish_fan).execute();
+          id(${fan_id}_publish_light).execute();
+
+  # Assumed: a timer turns the fan (not the light) off when it runs out, and
+  # turning the fan off cancels it. A newer timer replaces the running one.
+  - id: ${fan_id}_timer
+    mode: restart
+    parameters:
+      hours: int
+    then:
+      - delay: !lambda return hours * 3600UL * 1000UL;
+      - lambda: |-
+          id(${fan_id}_is_on) = false;
+          id(${fan_id}_publish_fan).execute();
+
+  # A handheld press: update the node's belief and HA (which then has
+  # nothing to send), and fire the event.
+  - id: ${fan_id}_heard
+    parameters:
+      command: int
+    then:
+      - lambda: |-
+          auto ev = [](const char *type) { id(${fan_id}_remote).trigger(type); };
+          switch (command) {
+            case 0xF5:
+              id(${fan_id}_is_on) = !id(${fan_id}_is_on);
+              if (!id(${fan_id}_is_on))
+                id(${fan_id}_timer).stop();
+              id(${fan_id}_publish_fan).execute();
+              ev("fan_on_off");
+              break;
+            // Assumed: Speed +/- do nothing while the fan is off.
+            case 0xFD:
+              if (id(${fan_id}_is_on) && id(${fan_id}_speed) < 6) id(${fan_id}_speed)++;
+              id(${fan_id}_publish_fan).execute();
+              ev("speed_up");
+              break;
+            case 0xFC:
+              if (id(${fan_id}_is_on) && id(${fan_id}_speed) > 1) id(${fan_id}_speed)--;
+              id(${fan_id}_publish_fan).execute();
+              ev("speed_down");
+              break;
+            case 0xF1:
+            case 0xF0:
+              id(${fan_id}_dir) = command == 0xF0 ? 1 : 0;
+              id(${fan_id}_publish_fan).execute();
+              ev(command == 0xF0 ? "winter" : "summer");
+              break;
+            case 0xE4:
+              id(${fan_id}_light_on) = !id(${fan_id}_light_on);
+              id(${fan_id}_publish_light).execute();
+              ev("light_on_off");
+              break;
+            case 0x65:
+              id(${fan_id}_heard_all).execute();
+              ev("all_on_off");
+              break;
+            case 0xDE: id(${fan_id}_timer).execute(2); ev("timer_2h"); break;
+            case 0xDD: id(${fan_id}_timer).execute(4); ev("timer_4h"); break;
+            case 0xDC: id(${fan_id}_timer).execute(8); ev("timer_8h"); break;
+            case 0xCF: ev("breeze"); break;
+            case 0xE3: ev("light_up"); break;
+            case 0xE2: ev("light_down"); break;
+            case 0xB4: ev("color_temp"); break;
+            default: ESP_LOGW("hbfan", "${fan_name}: unknown button 0x%02X", command);
+          }
