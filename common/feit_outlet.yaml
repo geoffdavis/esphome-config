@@ -4,6 +4,17 @@
 
 esphome:
   name: ${name}
+  # The relay restores before the API is up; set the red LED to match it.
+  on_boot:
+    priority: -100
+    then:
+      - if:
+          condition:
+            switch.is_on: relay
+          then:
+            - output.turn_on: feit_red_led
+          else:
+            - output.turn_off: feit_red_led
 
 esp8266:
   board: esp01_1m
@@ -51,13 +62,15 @@ switch:
     id: relay
     restore_mode: RESTORE_DEFAULT_OFF
     icon: mdi:printer-3d
+    # The red LED shows the relay state and nothing else. It is a plain
+    # output, not a light, so Home Assistant never sees or drives it.
     on_turn_on:
-      - light.turn_on: red_led_light
+      - output.turn_on: feit_red_led
     on_turn_off:
-      - light.turn_off: red_led_light
+      - output.turn_off: feit_red_led
 
 output:
-  - platform: esp8266_pwm
+  - platform: gpio
     id: feit_red_led
     pin:
       number: GPIO5
@@ -68,9 +81,3 @@ status_led:
   pin:
     number: GPIO4
     inverted: true
-
-light:
-  - platform: monochromatic
-    name: Red LED
-    output: feit_red_led
-    id: red_led_light
