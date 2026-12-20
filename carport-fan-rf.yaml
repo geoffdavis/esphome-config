@@ -1,0 +1,44 @@
+---
+# Hardware: ESP32 D1 mini form factor (board: wemos_d1_mini32), D1 mini
+#   protoshield + CC1101 module (E07-M1101D, 433 MHz-matched), with a
+#   433 MHz antenna. Wired like the Minka fan nodes (bedroom-fans-rf).
+# Purpose: the carport's Hampton Bay ceiling fan (TX052 handheld, 433.92 MHz)
+#   over RF, and the handheld's presses back to HA. Codes and capture:
+#   docs/hampton-bay-fan-rf.md.
+# Wiring (CC1101 -> ESP32), on a D1 mini protoshield (ESP8266 labels):
+#   VCC -> 3V3 (never 5 V), GND -> G, SCK -> D5/GPIO18, MOSI -> D7/GPIO23,
+#   MISO -> D6/GPIO19, CSN -> D8/GPIO5, GDO0 -> D0/GPIO26 (TX data),
+#   GDO2 -> D4/GPIO16 (RX data).
+substitutions:
+  name: carport-fan-rf
+  friendly_name: Carport Fan RF
+  spi_clk_pin: GPIO18
+  spi_mosi_pin: GPIO23
+  spi_miso_pin: GPIO19
+  cc1101_cs_pin: GPIO5
+  cc1101_gdo0_pin: GPIO26
+  cc1101_gdo2_pin: GPIO16
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: wemos_d1_mini32
+  framework:
+    type: esp-idf
+
+# DEBUG logs every frame heard and sent (tag "hbfan"), for bring-up.
+logger:
+  level: DEBUG
+
+packages:
+  wifi: !include common/wifi.yaml
+  ipv6: !include common/ipv6.yaml
+  sensors: !include common/sensors.yaml
+  carport_fan: !include
+    file: common/hampton-bay-fan-433.yaml
+    vars:
+      fan_id: carport_fan
+      fan_name: Carport
+      address: "0xD5D2"
