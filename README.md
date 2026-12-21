@@ -9,7 +9,10 @@ the doorbell, smart plugs, an NSPanel, and a few one-offs.
 | --- | --- |
 | `*.yaml` | One file per device. |
 | `common/` | Shared packages: board definitions, wifi/api/ota, heat pump, outlet types. |
-| `fonts/` | Fonts for devices with displays (the den BT proxy's OLED). |
+| `components/` | Local external components (`stmpe610` touch controller, used by `desk-panel.yaml`). |
+| `include/` | C++ helpers used by lambdas (`aqipm.h` for the particle sensor's AQI). |
+| `fonts/` | Fonts for devices with displays. |
+| `archive/` | Retired configs kept for reference. Not validated or updated. |
 | `scripts/` | `generate_secrets.sh`, which `task secrets` runs. |
 | `docs/` | Longer how-tos, such as serial-flashing the Sonoff S31. |
 
