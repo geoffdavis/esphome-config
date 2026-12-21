@@ -5,9 +5,10 @@
 #   ~/Documents/nspanel/nspanel-stock-c0cdd6c585ec.bin
 # Location: entry hall, replacing the HASPone (plate01).
 # Relays (wired and tested 2026-11-18):
-#   relay 1: front porch light feed (one Hue bulb). Stays on; it exists only
-#     to power-cycle the bulb. Not bound to the left button (the left button
-#     drives light.front_porch through HA).
+#   relay 1: front porch light (a standard bulb since 2026-12-20; it was a
+#     Hue bulb the relay only power-cycled). HA wraps the relay as
+#     light.front_porch. The blueprint binds the left button to the relay with
+#     relay 1 local fallback, so the button works with HA down.
 #   relay 2: switched line to the entry hall Shelly Dimmer 2's SW input. The
 #     Shelly's button type is "edge" (set 2026-11-18; it was one_button, which
 #     read the latched relay as a long press and dimmed). Every relay flip
@@ -23,14 +24,11 @@ substitutions:
 packages:
   nspanel: !include common/nspanel-easy.yaml
 
-# A Hue bulb without power drops off the Hue network, so the porch relay must
-# come back on after any reboot or power loss. NSPanel Easy's default is
-# RESTORE_DEFAULT_OFF.
+# Relay 1 (porch) keeps NSPanel Easy's default, RESTORE_DEFAULT_OFF: it comes
+# back as it was.
 #
 # Relay 2 starts off on every boot: in edge mode, restoring it to on after a
 # power cut (both devices share a breaker) would toggle the entry hall light.
 switch:
-  - id: !extend relay_1
-    restore_mode: ALWAYS_ON
   - id: !extend relay_2
     restore_mode: ALWAYS_OFF
